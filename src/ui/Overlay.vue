@@ -9,6 +9,9 @@ import { balance, totalInsight } from '../core/economy.ts'
 import type { useSession } from './session.ts'
 import type { Panel } from './content.ts'
 import { play } from './sound.ts'
+import { glossary } from './guide.ts'
+const query = ref('')
+const terms = computed(() => glossary.map(t => ({...t, list:t.list.filter(row => row.join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))})).filter(t=>t.list.length))
 import Formula from './Formula.vue'
 import Archive from './Archive.vue'
 
@@ -22,12 +25,12 @@ const titles: Record<Panel, string> = {
   theory: '定理树', awards: '成就', manual: '数学手册', settings: '设置', saved: '本地存档',
   log: '演算记录', auto: '自动化与时间', stats: '演算状态', shop: '研究升级', offline: '欢迎回来',
   next: '第二章 · 指数塔', reset: '重新开始', import: '载入存档', other: '另一页面正在演算',
-  reveal: '序数视角', years: '四亿次无限',
+  help: '玩法与词典',
 }
 const automation = computed<Record<Switch,[string, string, boolean]>>(() => ({
-  run: ['自动演算', '自动开始下一次普通演算，遇到关键借位时停留。', g.b > 2],
+  run: ['自动运转', '自动充能和处理进度。遇到新教学会暂停。', !!g.levels.charger || g.b >= 23],
   compress: ['自动压缩', '把已有的有限项压缩能力用于自动演算。', !!(g.levels.compress || g.levels.efficient || g.levels.induction)],
-  buy: ['自动购买', '按价格从低到高升级基础设备，不购买手动脉冲。', !!g.levels.autoBuy],
+  buy: ['自动购买', '按价格从低到高升级基础设备，不购买连点助手。', !!g.levels.autoBuy],
   fold: ['自动折叠', '用当前折叠宽度与执行频率消去一阶项。', !!g.levels.autoFold],
   research: ['自动研究', '算力和洞察足够时升级指数引擎。', !!g.levels.autoResearch],
   finish: ['自动归零', '允许最后一次借位和归纳自动进行，开启后无需确认。', !!g.levels.autoFold],
@@ -52,7 +55,7 @@ onMounted(() => {
   document.body.classList.add('overlay-open')
   opened()
 })
-watch(() => props.id, opened)
+watch(() => props.id, () => { query.value=''; opened() })
 onUnmounted(() => {
   box.value?.close()
   document.body.classList.remove('overlay-open')
@@ -74,7 +77,7 @@ function toggleAuto(k: Switch) {
   save()
 }
 const lockedText: Record<Switch, string> = {
-  run: '执行第一步后开放', compress: '研究压缩后开放', buy: '研究「自动购买」后开放',
+  run: '购买自动充能后开放', compress: '研究压缩后开放', buy: '研究「自动购买」后开放',
   fold: '研究「自动折叠」后开放', research: '研究「自动研究」后开放', finish: '研究「自动折叠」后开放',
 }
 </script>
@@ -90,29 +93,32 @@ const lockedText: Record<Switch, string> = {
       </div>
       <div ref="scroll" class="sheet-body">
         <slot v-if="id === 'stats' || id === 'shop'"/>
-        <template v-else-if="id === 'reveal'">
-          <div class="reveal-pair">
-            <span>自然数上升</span><Formula text="4 → 1,058"/>
-            <span>序数下降</span><Formula text="ω^ω → ω²·2"/>
+        <template v-else-if="id === 'help'">
+          <div class="slab">
+            <h3>从 4 到 0</h3>
+            <p v-if="g.b < 23">点按或长按充能，攒到 8 点算力就买自动充能。每充满一圈，数字会变化一次。跑完 21 圈后会开启下一阶段。</p>
+            <p v-else>先清点，再清组，最后清层。清完一组就能赚洞察。打开全部升级，把点按变成自动运转。</p>
+            <p>数字开始会变大。看圆环里的进度就知道自己走了多远。</p>
           </div>
-          <p class="body-text">把进制换成符号 ω，再看这段旅程。自然数从 4 长到 1,058，背后的序数却每一步都在下降。</p>
-          <p class="body-text">现在只剩两个二阶单位。借出其中一个，看看它会变成什么。</p>
-          <div class="actions"><button class="secondary" @click="emit('open','manual')">逐步对照</button><button class="confirm" @click="close">查看剩余序数</button></div>
-        </template>
-        <template v-else-if="id === 'years'">
-          <div class="reveal-pair years">
-            <span>剩余一阶项</span><Formula text="402,653,183"/>
-            <span>每秒消去一个</span><strong>12.76 年</strong>
+          <div class="actions handbook"><button class="secondary" @click="emit('open','manual')">数学手册</button><button class="secondary" @click="emit('open','theory')">定理树</button></div>
+          <input class="search" v-model="query" type="search" aria-label="搜索词典" placeholder="查找算力、洞察、序数…"/>
+          <div class="book">
+            <section v-for="section in terms" :key="section.category">
+              <h3>{{ section.category }}</h3>
+              <details v-for="[name,meaning,example] in section.list" :key="name" :open="!!query.trim()">
+                <summary>{{ name }}</summary>
+                <p>{{ meaning }}</p><p class="term-example">{{ example }}</p>
+              </details>
+            </section>
+            <p v-if="!terms.length" class="body-text">没找到这个词，试试更短的关键词。</p>
           </div>
-          <p class="body-text">最后一个 ω² 消失了，换成四亿多个 ω。用一次有限归纳法清空尾数，就能启动指数引擎，让一轮抵得上无数轮。</p>
-          <div class="actions"><button class="confirm" @click="close">准备启动指数引擎</button></div>
         </template>
         <template v-else-if="id === 'settings'">
           <button class="option" @click="toggle('sound')" role="switch" :aria-checked="g.sound"><span>演算音效<small>点击、研究和归零时播放短音。</small></span><i class="toggle"></i></button>
-          <button class="option" @click="toggle('motion')" role="switch" :aria-checked="g.motion"><span>动态效果<small>星光、轨道与归零演出。关闭后可直接归零。</small></span><i class="toggle"></i></button>
+          <button class="option" @click="toggle('motion')" role="switch" :aria-checked="g.motion"><span>动态效果<small>点击反馈与归零演出。关闭后可直接归零。</small></span><i class="toggle"></i></button>
           <button class="option" @click="emit('open','auto')"><span>自动化与时间<small>控制自动演算和离线储备。</small></span><ChevronRight :size="18"/></button>
           <button class="option" @click="emit('open','saved')"><span>存档管理<small>本地保存、导出、导入和重新开始。</small></span><ChevronRight :size="18"/></button>
-          <div class="smallprint">Goodstein Idle · 第一章 · v1.0<br>桌面端可按 Space 演算，按 Esc 关闭面板。</div>
+          <div class="smallprint">Goodstein Idle · 第一章 · v2.0<br>可长按充能或按住空格键，按 Esc 关闭面板。</div>
         </template>
         <template v-else-if="id === 'auto'">
           <div class="slab">
@@ -165,7 +171,7 @@ const lockedText: Record<Switch, string> = {
               <template v-if="g.levels.analysis"><dt>剩余序数</dt><dd><Formula :text="ordinal(g)"/></dd></template>
               <dt>等效步数</dt><dd><Formula :text="record.steps"/></dd>
             </dl>
-            <p v-if="natural.approx">星盘上的 ≈ 表示近似值。当前自然数约有 {{ group(natural.size) }} 位，精确式保留在上方。</p>
+            <p v-if="natural.approx">圆环上的 ≈ 表示近似值。当前自然数约有 {{ group(natural.size) }} 位，精确式保留在上方。</p>
           </div>
           <div v-if="recent" class="slab exact sample">
             <h3>指数引擎 · 上一秒</h3>

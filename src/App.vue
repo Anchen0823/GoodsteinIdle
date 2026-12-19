@@ -1,217 +1,244 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import {
-  ArrowRight, BookOpen, Check, ChevronUp, CircleAlert, CircleCheck, Gauge, History, Hourglass,
-  Layers, Orbit, Pause, Play, Settings, SlidersHorizontal, Sparkles, Trophy, Volume2, VolumeX, Waypoints, X,
-} from '@lucide/vue'
-import { DURATION, running, secondsToLastOmega } from './core/game.ts'
-import { balance, item, velocity, type Shop } from './core/economy.ts'
+import { ArrowRight, BookOpen, Check, CircleHelp, CirclePause, Clock3, Flag, Gem, History, Pause, Play, Rocket, RotateCcw, Save, Settings, SlidersHorizontal, Trophy, Zap } from '@lucide/vue'
+import { autoFactor, boostTime, BOOST_CYCLE, discovery, DURATION, running, secondsToLastOmega } from './core/game.ts'
+import { balance, capacity, chargeCost, frequency, production, velocity } from './core/economy.ts'
 import { clock, decreasing, short, timeText } from './core/format.ts'
-import { ENGINE, exact, group, ordinal, readout, SECOND } from './core/math.ts'
+import { digits, group, readout, resolved, SECOND, SUMMIT } from './core/math.ts'
 import { useSession } from './ui/session.ts'
-import { nextTask, recommended, verb, type Panel } from './ui/content.ts'
-import { play } from './ui/sound.ts'
-import Astrolabe from './ui/Astrolabe.vue'
-import Formula from './ui/Formula.vue'
-import StarField from './ui/StarField.vue'
-import StatePanel from './ui/StatePanel.vue'
+import { actionGain, actionName, hint, type Panel } from './ui/content.ts'
+import { currentNote } from './ui/guide.ts'
+import ChargeRing from './ui/ChargeRing.vue'
 import UpgradePanel from './ui/UpgradePanel.vue'
 import Overlay from './ui/Overlay.vue'
 
 const session = useSession()
-const { g, panel, state, message, local, pulse, notify, save, click, purchase } = session
-const shop = ref<Shop>('基础')
-const nav = [
-  { label: '演算台', icon: Orbit, id: null },
-  { label: '定理树', icon: Waypoints, id: 'theory' },
-  { label: '成就', icon: Trophy, id: 'awards' },
-  { label: '数学手册', icon: BookOpen, id: 'manual' },
-] as const
-const intro = computed(() => state.value === 'origin')
-const ending = computed(() => ['one', 'finite', 'fading', 'zero'].includes(state.value))
-const active = computed(() => !intro.value && !ending.value)
-const symbols = computed(() => exact(g))
-const replay = ref<number | null>(null)
+const {g, panel, state, message, local, pulse, save, click, purchase, boost, continuePlay} = session
+const lesson = computed(() => discovery(g))
+const warm = computed(() => g.b < SUMMIT)
+const mid = computed(() => state.value === 'descent')
+const engine = computed(() => state.value === 'engine')
+const replay = ref<number|null>(null)
 const movie = computed(() => state.value === 'fading' || replay.value !== null)
-const completed = computed(() => state.value === 'zero' && !movie.value)
-const progress = computed(() => (replay.value ?? g.flare) / DURATION)
-const daylight = computed(() => completed.value ? 1 : Math.max(0, (progress.value - .59) / .41) ** 2)
-const center = computed(() => movie.value ? decreasing(progress.value) : readout(g))
-let movieTimer = 0
-function stopReplay() {
-  clearInterval(movieTimer)
+const won = computed(() => state.value === 'zero' && !movie.value)
+const normal = computed(() => !lesson.value && (warm.value || mid.value || engine.value))
+const note = computed(() => currentNote(g))
+const count = computed(() => resolved(g.b))
+const data = computed(() => mid.value ? digits(g.b) : null)
+const number = computed(() => movie.value ? decreasing((replay.value ?? g.flare)/DURATION) : readout(g))
+const automatic = computed(()=> running(g))
+const factor = computed(()=> autoFactor(g))
+const income = computed(()=> !g.auto.run && warm.value ? 0 : production(g) * factor.value)
+const speed = computed(()=> engine.value ? velocity(g) * factor.value : frequency(g) * factor.value)
+const caption = computed(() => {
+  if (movie.value) return '正在归零'
+  if (won.value) return '第一章完成'
+  if (warm.value) return (g.b-2)+' / 21 圈'
+  if (state.value === 'summit') return '21 / 21 圈'
+  if (mid.value) return '已清 ' + count.value + ' / 23 组'
+  if (engine.value) return automatic.value ? '还需 ' + timeText(secondsToLastOmega(g)) : '已暂停'
+  if (state.value === 'second') return '第一层完成'
+  if (state.value === 'tail') return '第二层'
+  return state.value === 'one' ? '剩 1 组' : '剩 0 组'
+})
+const progress = computed(() => {
+  if (warm.value) return g.charge / chargeCost(g)
+  if (mid.value && data.value) {
+    const total = g.b<=47 ? 23 : 48*2**(22-data.value.c)-1
+    return 1 - data.value.d / total
+  }
+  if (engine.value) return g.folded/(SECOND-1)
+  if (movie.value) return Math.max(0,1-(replay.value??g.flare)/DURATION)
+  return 1
+})
+const subline = computed(()=>{
+  if(warm.value) {
+    if(!g.levels.charger) return '点击或长按，充满一圈数字就会变化'
+    return '本圈充能  ' + short(g.charge) + ' / ' + group(chargeCost(g))
+  }
+  if(mid.value && data.value) {
+    if(g.levels.autoFold) return '每秒自动消除 ' + factor.value + ' 组'
+    if(g.levels.induction) return '已解锁一键清空'
+    return '还剩 ' + short(data.value.d) + ' 点  ·  每秒处理 ' + short(speed.value * (g.auto.compress ? capacity(g):1)) + ' 点'
+  }
+  return '剩余 ' + short(SECOND-g.folded) + ' 组  ·  ' + short(speed.value) + ' 组/秒'
+})
+const busy = computed(()=>g.boost>0 && boostTime(g)>0)
+const floaters = ref<{id:number;text:string}[]>([])
+let nextId = 0
+let replayTimer = 0
+let holdTimer = 0
+let repeatTimer = 0
+let didRepeat = false
+function stopHold(){
+  clearTimeout(holdTimer)
+  clearInterval(repeatTimer)
+  holdTimer=repeatTimer=0
+}
+function stopReplay(){
+  clearInterval(replayTimer)
   replay.value = null
 }
-function playAgain() {
-  const start = performance.now()
-  replay.value = 0
-  movieTimer = window.setInterval(() => {
-    replay.value = (performance.now() - start) / 1000
-    if (replay.value >= DURATION) {
-      stopReplay()
-      if (g.sound) play('finish')
-      pulse.value++
-    }
-  }, 60)
+function replayEnding(){
+  const start=performance.now()
+  replay.value=0
+  replayTimer=window.setInterval(()=>{
+    replay.value=(performance.now()-start)/1000
+    if(replay.value>=DURATION) stopReplay()
+  },60)
 }
-function next() {
-  if (replay.value !== null) stopReplay()
-  else click()
+function open(id:Panel|null){
+  if(panel.value==='other')return
+  stopHold()
+  stopReplay()
+  panel.value=id
 }
-const base = computed(() => readout(g, true, 9))
-const expression = computed(() => {
-  if (g.b === ENGINE) return symbols.value.expression
-  if (g.b === SECOND + 1) return group(SECOND) + '·(b + 1)'
-  const full = symbols.value.expression
-  if (full.length > 19) return ordinal(g).replaceAll('ω', 'b').replace(/(b²?)·([0-9,]+)/g, '$2·$1')
-  return full
-})
-const target = computed(() => recommended(g))
-const targetShop = computed(() => target.value ? item(target.value).shop : null)
-const lines = computed(() => movie.value ? ['无限已经耗尽', '现在，只剩下有限。'] : nextTask(g))
-const rotating = computed(() => Math.min(g.b - 2, 21) * 3 + Math.log2(Math.max(1, g.b / 23)) * 6 + Math.log2(g.folded + 1) * 5)
-const currentTitle = computed(() => completed.value ? '第一章完成' :
-  movie.value ? '有限归纳法' : '第一章 · 有限的尽头')
-const pausedAtChoice = computed(() => !running(g))
-
-function open(id: Panel | null) {
-  if (panel.value === 'other') return
-  if (replay.value !== null) stopReplay()
-  if (id === 'shop' && targetShop.value) shop.value = targetShop.value
-  panel.value = id
-}
-function toggleSound() {
-  g.sound = !g.sound
-  if (g.sound) play('buy')
-  notify(g.sound ? '音效已开启' : '音效已关闭')
-  save()
-}
-function toggleRun() {
-  g.auto.run = !g.auto.run
-  save()
-}
-function keyboard(e: KeyboardEvent) {
-  if (panel.value || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return
-  if (e.code === 'Space' && !(e.target instanceof HTMLElement && e.target.matches('input, textarea, select, a, button:focus-visible'))) {
-    e.preventDefault()
-    next()
+function push(){
+  if(panel.value || !normal.value) return
+  const gain=actionGain(g)
+  click()
+  if(g.motion && gain && normal.value){
+    const id=nextId++
+    floaters.value.push({id,text:gain})
+    setTimeout(()=>{floaters.value=floaters.value.filter(f=>f.id!==id)},670)
   }
 }
-watch(state, n => {
-  if (n === 'engine') shop.value = '引擎'
-  if (n === 'origin') shop.value = '基础'
-}, { immediate: true })
-watch(targetShop, (n, was) => {
-  if ((n === '洞察' && was !== '洞察') || n === '引擎') shop.value = n
+function begin(){
+  if(!normal.value || panel.value || holdTimer)return
+  didRepeat=false
+  holdTimer=window.setTimeout(()=>{
+    didRepeat=true
+    push()
+    if(normal.value) repeatTimer=window.setInterval(push,300)
+  },330)
+}
+function tap(e:MouseEvent){
+  if(!didRepeat || !e.detail)push()
+  didRepeat=false
+}
+function keydown(e:KeyboardEvent){
+  if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||panel.value||!normal.value)return
+  if(e.target instanceof HTMLElement && e.target.matches('input, select, a, button:focus-visible'))return
+  e.preventDefault()
+  if(!e.repeat){push();begin()}
+}
+function next(){
+  if(replay.value!==null)stopReplay()
+  else if(lesson.value)continuePlay()
+  else click()
+}
+function toggle(){
+  g.auto.run=!g.auto.run
+  save()
+}
+watch(normal,()=>{stopHold();floaters.value=[]})
+onMounted(()=>{
+  window.addEventListener('pointerup',stopHold)
+  window.addEventListener('pointercancel',stopHold)
+  window.addEventListener('blur',stopHold)
+  window.addEventListener('keydown',keydown)
+  window.addEventListener('keyup',stopHold)
+  document.addEventListener('visibilitychange',stopHold)
 })
-onMounted(() => window.addEventListener('keydown', keyboard))
-onUnmounted(() => {
+onUnmounted(()=>{
   stopReplay()
-  window.removeEventListener('keydown', keyboard)
+  stopHold()
+  window.removeEventListener('pointerup',stopHold)
+  window.removeEventListener('pointercancel',stopHold)
+  window.removeEventListener('blur',stopHold)
+  window.removeEventListener('keydown',keydown)
+  window.removeEventListener('keyup',stopHold)
+  document.removeEventListener('visibilitychange',stopHold)
 })
 </script>
 
 <template>
-  <div class="tableau" :class="{ active, ending, intro, still: !g.motion, fading: movie, summit: state === 'second', completed }">
-    <div class="landscape" aria-hidden="true"></div>
-    <div v-if="ending" class="dawn" :style="{opacity: daylight}" aria-hidden="true"></div>
-    <StarField :motion="g.motion" :intense="state === 'engine' && g.folded > 100000" :fading="movie ? progress : 0"/>
-    <header class="masthead">
-      <button class="wordmark" aria-label="Goodstein Idle 演算台" @click="open(null)">
-        <img src="/mark.svg" alt="" width="45" height="45" /><span>Goodstein Idle</span>
-      </button>
-      <nav aria-label="主导航">
-        <button v-for="entry in nav" :key="entry.label" :class="{ chosen: panel === entry.id }" :aria-current="panel === entry.id ? 'page' : undefined" @click="open(entry.id)">
-          <component :is="entry.icon" :size="19"/><span>{{ entry.label }}</span>
-        </button>
-      </nav>
-      <div class="utilities">
-        <button class="saved" aria-label="管理存档" title="管理存档" @click="open('saved')">
-          <CircleCheck v-if="local" :size="16"/><CircleAlert v-else :size="16"/><span>{{ local ? '已保存' : '未保存' }}</span>
-        </button>
-        <i></i>
-        <button class="icon" :aria-label="g.sound ? '关闭音效' : '开启音效'" :title="g.sound ? '关闭音效' : '开启音效'" @click="toggleSound">
-          <Volume2 v-if="g.sound" :size="21"/><VolumeX v-else :size="21"/>
-        </button>
-        <button class="icon" aria-label="设置" title="设置" @click="open('settings')"><Settings :size="21"/></button>
+  <div class="game" :class="{ accelerated: busy, later:engine, cleared:won, still:!g.motion }">
+    <header>
+      <div class="topbar">
+        <div class="wordmark"><img src="/mark.svg" width="31" height="31" alt="">Goodstein <b>Idle</b></div>
+        <nav>
+          <button aria-label="成就" title="成就" @click="open('awards')"><Trophy/><span>成就</span></button>
+          <button aria-label="玩法与词典" title="玩法与词典" @click="open('help')"><BookOpen/><span>玩法与词典</span></button>
+          <button aria-label="设置" title="设置" @click="open('settings')"><Settings/><span>设置</span></button>
+        </nav>
       </div>
     </header>
-
-    <div class="stage">
-      <aside v-if="active" class="wing left-wing">
-        <StatePanel :g="g" @open="open"/>
-      </aside>
-      <main>
-        <div class="chapter"><i></i><h1 class="song">{{ currentTitle }}</h1><i></i></div>
-        <button v-if="active" class="mobile-resources" @click="open('stats')">
-          <Gauge :size="15"/>{{ short(Math.floor(g.cp)) }} CP
-          <template v-if="g.levels.analysis"><span>·</span><Sparkles :size="15"/>{{ short(balance(g)) }} 洞察</template>
-        </button>
-        <Astrolabe :value="center" :focus="movie ? '归零演示' : '当前自然数'" :pulse="pulse" :phase="rotating" :motion="g.motion" :final="completed"/>
-        <template v-if="ending">
-          <div class="ending-script">
-            <h2 class="song">{{ lines[0] }}</h2>
-            <p v-if="completed">共 <Formula :text="symbols.steps"/> 步，历时 {{ timeText(g.elapsed) }}</p>
-            <p v-else>{{ lines[1] }}</p>
-            <p v-if="completed" class="learned"><Check :size="15"/> 永久习得 · 二阶折叠</p>
-          </div>
-        </template>
-        <template v-else>
-          <button class="readings" title="查看精确表达式与演算记录" aria-label="当前进制与表达式，查看演算记录" @click="open('log')">
-            <span class="reading" :class="{ extended: base.approx }">
-              <small>当前进制</small><span class="value"><i v-if="base.approx">≈ </i><Formula :text="base.text"/></span>
-            </span>
-            <span class="split"></span>
-            <span class="reading" :class="{ lengthy: expression.length > 10 }">
-              <small>当前表达式</small><span class="value"><Formula :text="expression"/></span>
-            </span>
-          </button>
-          <button v-if="active" class="mobile-hint" @click="open('stats')">
-            <template v-if="state === 'engine'">{{ short(velocity(g)) }} ω/秒 · {{ running(g) ? '预计 ' + timeText(secondsToLastOmega(g)) : '已暂停' }}</template>
-            <template v-else-if="!g.levels.analysis || state === 'tail'">{{ lines[0] }}</template>
-            <template v-else>剩余序数 <Formula :text="ordinal(g)"/></template>
-          </button>
-        </template>
-
-        <div class="primary-block">
-          <button class="primary" data-action="advance" :class="{ skip: movie }" @click="next">
-            <span class="primary-inner"><span class="song">{{ movie ? '跳过演出' : verb(g) }}</span><ArrowRight :size="22" stroke-width="1.6"/></span>
-          </button>
-          <div v-if="active" class="control-row">
-            <button class="autorun" :class="{ on: g.auto.run }" :aria-pressed="g.auto.run" @click="toggleRun">
-              <Pause v-if="g.auto.run" :size="13" fill="currentColor"/><Play v-else :size="13" fill="currentColor"/>
-              {{ g.auto.run ? (pausedAtChoice ? '等待操作' : '自动演算中') : '恢复自动演算' }}
+    <main :class="{ending:movie || won}">
+      <div class="play">
+        <div v-if="!movie && !won" class="phase">{{ warm ? '第一章  ·  从 4 到 0' : engine ? '第二层  ·  指数引擎' : mid ? '第一层  ·  清除 23 组' : '第一章  ·  从 4 到 0' }}</div>
+        <div class="ring-zone" :class="{playable: normal}" @pointerdown="begin" @click="tap" @contextmenu.prevent>
+          <ChargeRing :number="number" :progress="progress" :caption="caption" :segments="mid?23:21" :filled="warm?g.b-2:mid?count:engine?Math.floor(progress*21):21" :motion="g.motion" :fresh="g.b===2" :pulse="pulse" :final="won"/>
+          <b v-for="f in floaters" :key="f.id" class="floating" :style="{right: (6+(f.id%3)*6)+'%'}">{{ f.text }}</b>
+        </div>
+        <template v-if="normal">
+          <div class="control">
+            <button class="primary tap" data-action="advance" @pointerdown="begin" @click="tap" @contextmenu.prevent>
+              <Zap :size="19" fill="currentColor"/>{{ actionName(g) }} <strong v-if="actionGain(g)">{{ actionGain(g) }}</strong>
             </button>
-            <span></span>
-            <button class="auto-settings" @click="open('auto')"><SlidersHorizontal :size="15"/>自动化</button>
+            <button v-if="!warm" class="boost" :class="{on:busy}" :disabled="g.boost>0 || !automatic" title="8 秒内自动推进和产出都变为 3 倍，每 90 秒可用一次" @click="boost">
+              <Rocket :size="17"/>{{ busy ? '3× · '+Math.ceil(boostTime(g))+'s' : g.boost>0 ? Math.ceil(g.boost)+' 秒' : '超频 ×3' }}
+              <i :style="{width:(1-g.boost/BOOST_CYCLE)*100+'%'}"></i>
+            </button>
           </div>
-          <div v-else-if="completed" class="control-row">
-            <button @click="open('theory')">查看新定理</button><span></span><button @click="open('log')">回顾演算</button><span></span><button @click="playAgain">重看归零</button>
-          </div>
-          <div v-else-if="intro" class="key-hint">或按下 <kbd>Space</kbd> 键</div>
+          <p class="under">{{ subline }}</p>
+        </template>
+        <template v-if="movie">
+          <button class="quiet" @click="next">跳过演出</button>
+        </template>
+        <template v-else-if="won">
+          <h1>从 4 到 0，用了 {{ timeText(g.elapsed) }}</h1>
+          <p>已掌握二阶折叠，可以带到下一章。</p>
+          <button class="primary" @click="next">从 5 开始 <ArrowRight :size="18"/></button>
+          <div class="more"><button @click="open('log')">回顾进度</button><button @click="open('theory')">查看新能力</button><button @click="replayEnding"><RotateCcw :size="14"/>重播</button></div>
+        </template>
+      </div>
+      <div v-if="normal" class="dashboard">
+        <div class="balances">
+          <button @click="open('help')" aria-label="算力说明">
+            <span><Zap :size="17" fill="currentColor"/>算力</span>
+            <div class="amount">{{ short(Math.floor(g.cp)) }}<small v-if="income">+{{ short(income,2) }}/秒</small></div>
+          </button>
+          <button class="insight" v-if="count>0" @click="open('help')" aria-label="洞察说明">
+            <span><Gem :size="16"/>洞察</span>
+            <div class="amount">{{ short(balance(g)) }}</div>
+          </button>
+          <button v-if="g.levels.charger || !warm" class="mini" :title="g.auto.run?'暂停自动运转':'恢复自动运转'" :aria-label="g.auto.run?'暂停自动运转':'恢复自动运转'" @click="toggle">
+            <Pause v-if="g.auto.run"/><Play v-else/>
+          </button>
         </div>
-        <div v-if="active" class="mobile-bar">
-          <button @click="open('stats')"><Layers :size="17"/>演算状态</button>
-          <button :class="{ ready: targetShop }" @click="open('shop')"><Sparkles :size="17"/>{{ targetShop === '洞察' ? '洞察升级' : targetShop === '引擎' ? '指数引擎' : '研究升级' }}<i v-if="targetShop"></i></button>
+        <p class="objective"><Flag :size="16"/>{{ hint(g) }}</p>
+        <UpgradePanel :g="g" @buy="purchase" @expand="open('shop')"/>
+        <div v-if="!warm" class="aux">
+          <button @click="open('auto')"><SlidersHorizontal/>自动化</button>
+          <button @click="open('stats')"><CircleHelp/>进度详情</button>
         </div>
-      </main>
-      <aside v-if="active" class="wing right-wing">
-        <UpgradePanel v-model:shop="shop" :g="g" :recommended="target" @buy="purchase"/>
-      </aside>
-    </div>
-
+      </div>
+      <section v-else-if="!movie&&!won" class="discovery" aria-live="polite">
+        <span><CirclePause :size="16"/>{{ note.badge }}</span>
+        <h1>{{ note.title }}</h1>
+        <p>{{ note.text }}</p>
+        <div class="example" v-if="note.example">{{ note.example }}</div>
+        <button class="primary" data-action="next" @click="next">{{ note.action || actionName(g) }}<ArrowRight :size="18"/></button>
+        <small>进度已停在这里，准备好再继续。</small>
+      </section>
+    </main>
     <footer>
-      <button class="history-link" @click="open('log')"><History :size="17"/>演算记录<ChevronUp :size="14"/></button>
-      <button v-if="g.reserve >= 1 && active" class="bank-link" @click="open('auto')"><Hourglass :size="15"/>时间储备 {{ timeText(g.reserve) }} · {{ g.speed }}×</button>
-      <p v-else-if="intro" class="motto song">万物皆有终点，哪怕它看起来正在走向无穷。</p>
-      <p v-else-if="active" class="foot-note">{{ state === 'engine' ? '自然数约 ' + group(center.size) + ' 位' : '已执行 ' + symbols.steps + ' 步' }}</p>
-      <button class="clock" @click="open('log')" title="现实耗时"><Hourglass :size="16"/>{{ clock(g.elapsed) }}</button>
+      <button @click="open('saved')" :class="{warn: !local}" aria-label="管理存档"><Save v-if="!local"/><Check v-else/>{{ local ? '已保存' : '未保存' }}</button>
+      <button v-if="g.reserve>=1 && !won" @click="open('auto')" class="reserve"><Clock3/>储备 {{ timeText(g.reserve) }} · {{ g.speed }}×</button>
+      <button v-else @click="open('log')"><History/>记录</button>
+      <button class="clock" @click="open('log')">{{ clock(g.elapsed) }}</button>
     </footer>
-
-    <Transition name="toast"><div v-if="message && !panel" role="status" class="toast"><Sparkles :size="17"/>{{ message }}<button aria-label="关闭通知" @click="message = ''"><X :size="14"/></button></div></Transition>
+    <div class="toast" role="status" v-if="message&&!panel"><Check :size="15"/>{{ message }}</div>
     <Overlay v-if="panel" :id="panel" :session="session" @open="open">
-      <StatePanel v-if="panel === 'stats'" :g="g" @open="open"/>
-      <UpgradePanel v-if="panel === 'shop'" v-model:shop="shop" :g="g" :recommended="target" @buy="purchase"/>
+      <UpgradePanel v-if="panel==='shop'" full :g="g" @buy="purchase"/>
+      <div v-if="panel==='stats'" class="slab">
+        <h3>{{ engine ? '第二层' : '第一层' }} · {{ automatic ? '自动运转中' : '等待操作' }}</h3>
+        <p v-if="data">剩余 {{ data.c }} 组和 {{ group(data.d) }} 点。每清空一组，就会赚到洞察。</p>
+        <p v-if="engine">剩余 {{ group(SECOND-g.folded) }} 组。按当前速度每秒能消除 {{ short(speed) }} 组。</p>
+        <p>超频会让自动推进和产出变成 3 倍，持续 8 秒。每运转 90 秒可用一次。</p>
+        <div class="actions"><button class="secondary" @click="open('log')">演算记录</button><button class="secondary" @click="open('theory')">定理树</button></div>
+      </div>
     </Overlay>
   </div>
 </template>

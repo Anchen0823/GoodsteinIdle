@@ -1,5 +1,4 @@
 import { createApp } from 'vue'
-import '@fontsource/cormorant-garamond/latin-600.css'
 import '@fontsource/stix-two-text/latin-400.css'
 import '@fontsource/stix-two-text/greek-400.css'
 import './style.css'

@@ -7,11 +7,11 @@ import { ENGINE, SECOND } from '../src/core/math.ts'
 
 test('save after a compressed jump round trips without losing subsecond progress', () => {
   const s = initial()
+  s.b=24
+  s.learned=1
+  Object.assign(s.levels,{analysis:1,compress:2})
   act(s)
-  advance(s, 20)
-  act(s)
-  act(s)
-  advance(s, 2.95)
+  advance(s,2.95)
   const copy = decode(encode(s, s.savedAt))
   assert.deepEqual(copy, s)
   advance(copy, 60)
@@ -24,7 +24,7 @@ test('malformed and unreachable saves are rejected', () => {
   for (const raw of ['', '1', '{}', 'nonsense', ' '.repeat(200001),
     JSON.stringify({ ...s, b: -1 }),
     JSON.stringify({ ...s, b: 2.1 }),
-    JSON.stringify({ ...s, version: 2 }),
+    JSON.stringify({ ...s, version: 3 }),
     JSON.stringify({ ...s, b: ENGINE, folded: SECOND }),
     JSON.stringify({ ...s, end: 'zero' }),
     JSON.stringify({ ...s, logs: [{ b: 'ab', reason: 38 }] }),
@@ -50,4 +50,18 @@ test('non-game fields are stripped during import', () => {
   const s = initial()
   const clean = decode(JSON.stringify({ ...s, custom: 'ignored', levels: { ...s.levels, unknown: 1 } }))
   assert.deepEqual(clean, s)
+})
+
+
+test('v1 saves retain the current number, old automatic progress and all resources', () => {
+  const g = initial()
+  g.b = 13
+  const old = JSON.parse(encode(g))
+  Object.assign(old, {version:1, carry:0.5, cp:10, lifetime:12})
+  for(const k of ['tap','charger','amplifier']) delete old.levels[k]
+  for(const k of ['charge','boost','learned']) delete old[k]
+  const restored = decode(JSON.stringify(old))
+  assert.deepEqual([restored.b, restored.levels.charger, restored.charge, restored.cp, restored.learned],[13,1,33,10,1])
+  advance(restored,33)
+  assert.equal(restored.b,14)
 })

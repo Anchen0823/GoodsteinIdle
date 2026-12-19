@@ -1,6 +1,6 @@
-import { initial, SWITCHES, SPEEDS, DURATION, type Game, type Entry } from './game.ts'
+import { initial, SWITCHES, SPEEDS, DURATION, BOOST_CYCLE, lessonNumber, type Game, type Entry } from './game.ts'
 import { ENGINE, SECOND, SUMMIT, type Position } from './math.ts'
-import { balance, item, keys } from './economy.ts'
+import { balance, chargeCost, item, keys, starters } from './economy.ts'
 
 export const STORAGE = 'goodstein-idle:chapter1:v1'
 export const BACKUP = STORAGE + ':backup'
@@ -21,15 +21,28 @@ function position(p: Position) {
 export function decode(raw: string): Game {
   check(raw.length <= LIMIT)
   const obj = JSON.parse(raw)
-  check(obj && obj.version === 1 && obj.levels && obj.auto && Array.isArray(obj.logs))
+  check(obj && [1, 2].includes(obj.version) && obj.levels && obj.auto && Array.isArray(obj.logs))
   position(obj)
+  // Keep the site key and every completed Goodstein step from the first release.
+  // A running first-release save already had its free automatic calculation.
+  if (obj.version === 1) {
+    for (const k of starters) obj.levels[k] = k === 'charger' && obj.b > 2 ? 1 : 0
+    obj.charge = obj.b < SUMMIT ? chargeCost(obj) * obj.carry : 0
+    if (obj.b < SUMMIT) obj.carry = 0
+    obj.boost = 0
+    obj.learned = lessonNumber(obj.b)
+  }
   const g = initial()
-  for (const k of ['b', 'folded', 'cp', 'lifetime', 'carry', 'reserve', 'elapsed', 'simulated', 'manual', 'purchases', 'flare', 'preview', 'savedAt'] as const) {
+  for (const k of ['b', 'folded', 'cp', 'lifetime', 'carry', 'charge', 'boost', 'reserve', 'elapsed', 'simulated', 'manual', 'purchases', 'flare', 'preview', 'savedAt'] as const) {
     check(validNum(obj[k]))
     g[k] = obj[k]
   }
   g.end = obj.end
+  check(Number.isInteger(obj.learned) && obj.learned >= 0 && obj.learned <= lessonNumber(g.b))
+  g.learned = obj.learned
   check(g.cp <= g.lifetime && g.carry < 1 && g.flare <= DURATION && g.savedAt <= 8.64e15)
+  check(g.b < SUMMIT ? g.charge < chargeCost(g) : g.charge === 0)
+  check(g.boost <= BOOST_CYCLE && (g.b > SUMMIT || !g.boost))
   check(g.reserve < 1e13 && g.elapsed < 1e13 && g.simulated < 1e13)
   check(Number.isInteger(g.preview) && g.preview <= 10 && (!g.preview || g.end === 'zero'))
   check(g.end === 'zero' || g.end === 'fading' || g.flare === 0)

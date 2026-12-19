@@ -14,16 +14,16 @@ type Lesson = {
 }
 export const lessons: Lesson[] = [
   {
-    name: '遗传进位制', glyph: 'b', open: g => g.b >= 3, require: '执行第一次演算',
-    effect: '解锁自动演算，持续换底并减一。',
+    name: '遗传进位制', glyph: 'b', open: g => g.b >= 3, require: '完成第一次充能',
+    effect: '每充满一圈，就会换底并减一。',
     formula: '2² → 3³ − 1 = 26',
     why: '先把整数按进制拆开，再对所有指数做同样的事。4 的二进制写作 2²，右上角的 2 也要随进制变化。',
     proof: '从 4 出发，第一步得到 26 = 2·3² + 2·3 + 2。此后指数不超过 2，进制至少是 3，所以只需保留三位。换底后减一最多向高位借位，不会增添更高位。',
     lemma: 'first',
   },
   {
-    name: '序数映射', glyph: 'ω', open: g => !!g.levels.analysis, require: '在进制 23 研究结构分析',
-    effect: '显示剩余序数，并在关键节点持续产生算力。',
+    name: '序数映射', glyph: 'ω', open: g => !!g.levels.analysis, require: '跑完 21 圈后解锁分层视角',
+    effect: '解锁分层视角。在进度详情里可以查看剩余序数。',
     formula: 'ab² + cb + d → ω²·a + ω·c + d',
     why: '把遗传表示里的进制换成最小的无限序数 ω。进制再大也不会改变这个映射，减一却一定让它下降。',
     proof: '以三位数为例，先比较二阶系数 a，再比较一阶系数 c，最后比较尾数 d。减一使最右边非零的一位减少，更低位增加多少都无法抵消。序数乘法不可交换，因此把有限系数写在 ω 的右侧。',
@@ -45,7 +45,7 @@ export const lessons: Lesson[] = [
     lemma: 'Step.finite',
   },
   {
-    name: '有限归纳法', glyph: 'ℕ', open: g => !!g.levels.induction, require: '消去 20 个 ω 后用 35 洞察研究',
+    name: '有限归纳法', glyph: 'ℕ', open: g => !!g.levels.induction, require: '完成 20 组后用 35 洞察解锁一键清空',
     effect: '一次消去任意有限尾数。',
     formula: '(b, d) → (b + d, 0)',
     why: '即使尾数有上亿位，它依然是一个确定的自然数。取 k = d 就能把上一条公式用到尽头。',
@@ -53,7 +53,7 @@ export const lessons: Lesson[] = [
     lemma: 'finite',
   },
   {
-    name: '一阶折叠', glyph: 'F₁', open: g => !!g.levels.fold, require: '掌握有限归纳法后用 60 洞察研究',
+    name: '一阶折叠', glyph: 'F₁', open: g => !!g.levels.fold, require: '解锁一键清空后用 60 洞察解锁整组消除',
     effect: '直接消去一个 ω，不再逐项处理它产生的尾数。',
     formula: 'F₁(b) = 2b + 1',
     why: '尾数为 0 时，从一阶项借出一位。新进制为 b + 1，尾数为 b。立刻用有限归纳法消掉这 b 项，进制便成为 2b + 1。',

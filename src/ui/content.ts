@@ -1,80 +1,130 @@
 import { digits, ENGINE, group, resolved, SECOND, stage, SUMMIT } from '../core/math.ts'
-import { affordable, capacity, foldWidth, item, type Key } from '../core/economy.ts'
-import { studyNeeded, type Game } from '../core/game.ts'
+import { affordable, capacity, clickPower, foldWidth, item, lock, price, type Key } from '../core/economy.ts'
+import { running, studyNeeded, type Game } from '../core/game.ts'
 import { short } from '../core/format.ts'
 
-export type Panel = 'theory' | 'awards' | 'manual' | 'settings' | 'log' | 'stats' | 'auto' | 'shop' | 'saved' | 'offline' | 'next' | 'reset' | 'import' | 'other' | 'reveal' | 'years'
+export type Panel = 'theory' | 'awards' | 'manual' | 'settings' | 'saved' | 'log' | 'auto' | 'stats' | 'shop' | 'offline' | 'next' | 'reset' | 'import' | 'other' | 'help'
 
-export function verb(s: Game) {
+export const names: Partial<Record<Key, string>> = {
+  analysis: '分层视角', clock: '时钟加速', parallel: '算力翻倍', cache: '快速运转',
+  compress: '批量处理', power: '算力阵列', relay: '连点助手', efficient: '高效压缩',
+  feedback: '额外收益', autoBuy: '自动购买', batch: '批量加速', induction: '一键清空',
+  fold: '整组消除', autoFold: '自动消除', width: '批量折叠', frequency: '引擎转速',
+  resonance: '共振增幅', echo: '洞察增幅', generator: '算力增压', cores: '多核运转', autoResearch: '自动研究',
+}
+export const label = (key: Key) => names[key] ?? item(key).name
+export const insightQueue: Key[] = ['efficient','feedback','autoBuy','batch','induction','fold','autoFold']
+export function nextTech(s: Game) {
+  return insightQueue.find(k => !s.levels[k] && !lock(s, k))
+}
+
+export function actionName(s: Game) {
   const key = studyNeeded(s)
   if (key) {
-    if (key === 'analysis') return affordable(s, key) ? '解锁序数视角' : '积累算力'
-    return '习得' + item(key).name
+    if (key === 'analysis') return affordable(s, key) ? '解锁下一阶段' : '继续充能'
+    return '解锁' + label(key)
   }
   switch (stage(s)) {
     case 'origin':
-    case 'walk': return '执行下一步'
-    case 'summit': return '借出一个 ω²'
-    case 'descent': {
-      if (!digits(s.b).d) return s.levels.fold ? '折叠一个 ω' : '向 ω 借位'
-      if (s.levels.induction) return '清空有限项'
-      return capacity(s) > 1 ? '压缩有限项' : '执行下一步'
-    }
-    case 'second': return '最后的二阶借位'
-    case 'tail': return '清空有限项'
-    case 'engine': return '折叠 ' + short(Math.min(foldWidth(s), SECOND - s.folded - 1)) + ' 个 ω'
-    case 'one': return '最后一次借位'
-    case 'finite': return '使用有限归纳法'
-    case 'fading': return '跳过演出'
+    case 'walk': return '充能'
+    case 'summit': return '开启第一层'
+    case 'descent':
+      if (!digits(s.b).d && !running(s)) return '消除一组'
+      return '点击加速'
+    case 'second': return '开启第二层'
+    case 'tail': return '启动指数引擎'
+    case 'engine': return '点击加速'
+    case 'one': return '消除最后一组'
+    case 'finite': return '归零'
+    case 'fading': return '跳过'
     case 'zero': return '从 5 开始'
   }
 }
-export function nextTask(s: Game): [string, string] {
-  const wait = studyNeeded(s)
-  if (wait && wait !== 'analysis') return ['折叠的准备', '点击中央按钮习得「' + item(wait).name + '」，再向最后的二阶项借位。']
-  switch (stage(s)) {
-    case 'origin': return ['使数字归零', '把每个 2 换成 3，再减 1。']
-    case 'walk':
-      if (s.b <= 6) return ['4 为什么变成了 26？', '4 写成 2²。底数和指数都要换底，于是得到 3³ − 1 = 26。']
-      return ['数字怎么越来越大？', '每步都把进制加一，再减去 1。到进制 23 时，研究「结构分析」寻找另一种计数方式。']
-    case 'summit':
-      return s.levels.analysis
-        ? ['看不见的倒计时', '把式子中的进制换成 ω，就得到序数。自然数从 4 增至 1,058，序数却从 ω^ω 降到了 ω²·2。']
-        : ['在 1,058 处停一停', '用 15 CP 研究「结构分析」，揭开数字背后一直减少的量。停在此处仍会积累算力。']
-    case 'descent': {
-      const n = resolved(s.b)
-      if (!n) return ['第一次二阶借位', '借出一个 ω²，换来 23 个 ω 和 23 个有限项。有限项清零后，向 ω 借位并清完新尾数，可获得洞察。']
-      if (!s.levels.efficient) return ['第一次洞察', '完整消掉了一个 ω，进制几乎翻倍。用 2 点洞察研究「高效压缩」，每轮就能消去 8 倍的有限项。']
-      if (!s.levels.autoBuy) return ['让计算自己前进', '在「洞察」中研究计算反馈和自动购买。算力会随进制增长，设备也能自行升级。']
-      if (n < 12) return ['压缩有限项', '已经消去 ' + n + ' / 23 个 ω。自动购买会优先选择便宜的设备。消去 12 个 ω 后可研究「批量计算」。']
-      if (!s.levels.batch) return ['批量计算已开放', '用 20 洞察将有限项压缩能力再提高 64 倍。观察现在一轮能处理多少项。']
-      if (n < 20) return ['从压缩到归纳', '消去 20 个 ω，就能研究「有限归纳法」，让任意长的有限尾数在一步内归零。']
-      if (!s.levels.induction) return ['不必再逐项计算', '打开「洞察」研究有限归纳法、一阶折叠与自动折叠。接下来，你将直接处理 ω。']
-      if (!s.levels.autoFold) return ['让公式接管演算', '继续研究一阶折叠与自动折叠。清空尾数后，每消去一个 ω 都会把进制 b 变成 2b + 1。']
-      return ['最后几个一阶项', '下一次二阶借位即将到来。']
-    }
-    case 'second': return ['只剩下最后一个 ω²', '已经消去了 23 个 ω。现在的进制是 ' + group(SECOND) + '，再借一次会发生什么？']
-    case 'tail': return ['四亿次无限', '一秒折叠一个 ω，需要 12.76 年。用有限归纳法清空尾数，启动指数引擎。']
-    case 'engine': return s.levels.autoResearch
-      ? ['让等待加速缩短', '随着进制膨胀，算力随之增加。升级折叠宽度和执行频率，将亿万次演算合并成一轮。']
-      : ['指数引擎', '优先提升折叠宽度和执行频率。积累足够的 CP 研究「自动研究」，让引擎在离线时也能自行升级。']
-    case 'one': return ['只剩一个 ω', '自然数已有上亿位，序数却只剩最后一个 ω。再借一次，就能耗尽所有无限项。']
-    case 'finite': return ['无限已经耗尽', '现在，只剩下有限。无论这个数有多大，你已经拥有让它归零的办法。']
-    case 'fading': return ['无限已经耗尽', '现在，只剩下有限。']
-    case 'zero': return ['你证明了 4 可以抵达零。', '用新定理去看看 5。']
-  }
+
+export function actionGain(s: Game) {
+  if (s.b < SUMMIT || (studyNeeded(s) === 'analysis' && !affordable(s, 'analysis'))) return '+' + short(clickPower(s), 2)
+  if (stage(s) === 'engine') return '−' + short(Math.min(foldWidth(s), SECOND - 1 - s.folded)) + ' 组'
+  if (stage(s) === 'descent' && digits(s.b).d > 0)
+    return '−' + short(Math.min(digits(s.b).d, capacity(s) * (1 + s.levels.relay)))
+  return ''
 }
 
-export function recommended(s: Game): Key | null {
-  const waiting = studyNeeded(s)
-  if (waiting) return waiting
-  if (s.b < SUMMIT) return (['clock','parallel','cache'] as Key[]).find(k => !s.levels[k]) ?? null
-  if (s.b === SUMMIT || s.b === SECOND || s.b === SECOND + 1) return null
-  if (s.b === ENGINE) {
-    if (stage(s) !== 'engine') return null
-    const pick: Key[] = ['autoResearch','echo','width','frequency','resonance','cores','generator']
-    return pick.find(k => affordable(s, k)) ?? null
+export function focusUpgrades(s: Game): Key[] {
+  const l = s.levels
+  if (s.b < SUMMIT) {
+    if (!l.charger) return ['charger']
+    return s.b < 11 ? ['charger','tap'] : ['charger','tap','amplifier']
   }
-  const pick: Key[] = ['efficient','feedback','autoBuy','batch','induction','fold','autoFold','clock','parallel','cache','compress','power']
-  return pick.find(k => affordable(s, k)) ?? null
+  if (s.b === ENGINE) {
+    const slots: Key[] = ['width','frequency']
+    if (!l.autoResearch) slots.push('autoResearch')
+    else slots.push(affordable(s, 'echo') ? 'echo' : 'resonance')
+    return slots
+  }
+  const tech = nextTech(s)
+  const order: Key[] = ['clock','parallel','cache','compress','power','relay']
+  const fresh = order.filter(k => !l[k] && !lock(s, k))
+  const pool: Key[] = [...(tech ? [tech] : []), ...fresh.filter(k => k !== 'relay'), 'compress', 'clock', 'parallel', 'power', 'cache', 'relay']
+  return [...new Set(pool)].filter(k => !lock(s, k)).slice(0, 3)
+}
+
+/** One goal in ordinary language. Derivations live in the optional handbook. */
+export function hint(s: Game): string {
+  if (s.b < SUMMIT) {
+    if (!s.levels.charger) {
+      if (s.cp >= 8) return '够了！买下自动充能，松手也能赚算力。'
+      if (s.b === 2) return '先攒 8 点算力，买下自动充能。'
+      return '再赚 ' + (8 - s.cp) + ' 点算力就能解锁自动充能。'
+    }
+    if (!s.auto.run) return '自动充能已暂停，点继续就能恢复。'
+    if (s.b < 11 && !s.levels.tap) return '点击增幅让每次点击多赚 1 点，自动充能让挂机更快。'
+    if (s.b < 11) return '跑完 9 圈，解锁同时强化两种收入的升级。'
+    if (!s.levels.amplifier) return '双路增幅已开放，两种收入都能提高 50%。'
+    if (s.b >= 20) return '还剩 ' + (SUMMIT - s.b) + ' 圈。跑满后会停下来等你。'
+    return '跑满 21 圈，找出让数字变小的方法。'
+  }
+  const n = resolved(s.b)
+  if (s.b < ENGINE) {
+    const k = nextTech(s)
+    if (k && affordable(s, k)) return ({
+      efficient: '用第一笔洞察，让每次处理量变成 8 倍。',
+      feedback: '解锁额外收益，数字越大，赚得越快。',
+      autoBuy: '买下自动购买，让设备自己升级。',
+      batch: '解锁批量加速，一次处理 64 倍的进度。',
+      induction: '一键清空已就绪，长进度条也能直接清掉。',
+      fold: '学会整组消除，以后可以一组一组地跳过。',
+      autoFold: '解锁自动消除，让整组也能自动清空。',
+    } as Partial<Record<Key, string>>)[k] ?? '可以购买新的升级了。'
+    if (!s.auto.run) return '自动运转已暂停。'
+    if (!n) return '清掉第一组，获得 3 点洞察来买更强的升级。'
+    if (k) return '攒够 ' + price(s, k) + ' 点洞察，解锁' + label(k) + '。'
+    if (n < 12) return '完成 12 组，解锁 64 倍批量加速。'
+    if (n < 20) return '完成 20 组，解锁一键清空。'
+    return '再清掉 ' + (23 - n) + ' 组，就能打开第二层。'
+  }
+  if (!s.levels.autoResearch) {
+    if (affordable(s, 'autoResearch')) return '自动研究已就绪，引擎也可以自己升级了。'
+    if (!s.levels.width) return '先升级批量折叠，看看还要等多久。'
+    return '提高转速和折叠量，把等待时间压到一分钟内。'
+  }
+  if (!running(s)) return '引擎已暂停，在自动化中恢复运转。'
+  if (s.folded < 1000000) return '引擎正在自动升级。开启超频可以更快。'
+  return '已消除 ' + group(s.folded) + ' 组。' + (s.auto.finish ? '清完后会自动归零。' : '最后一组会留给你。')
+}
+
+export function milestone(s: Game): [string, string] {
+  const key = studyNeeded(s)
+  if (key && key !== 'analysis') return ['再解锁一个能力', '你有足够的洞察解锁「' + label(key) + '」，花费 ' + price(s,key) + ' 点。']
+  switch (stage(s)) {
+    case 'summit': return s.levels.analysis
+      ? ['还剩两层', '每层由许多组组成。清空所有组，这个数字就会归零。']
+      : ['21 圈完成！', '数字从 4 涨到了 1,058。花 15 点算力，看看它离零还有多远。']
+    case 'second': return ['第一层清空！', '你已经能自动清除整组了。下一层会有多少组？']
+    case 'tail': return ['足足 ' + group(SECOND) + ' 组', '每秒清一组要等 12.76 年。启动指数引擎，一次清掉更多。']
+    case 'one': return ['只剩最后一组', '刚才还要等十几年，现在只差你这一下。']
+    case 'finite': return ['只剩下数字本身', '不管它有多大，你已经可以一键清空。']
+    case 'fading': return ['正在归零', '']
+    case 'zero': return ['第一章完成', '解锁二阶折叠。带着它去试试 5。']
+    default: return ['','']
+  }
 }

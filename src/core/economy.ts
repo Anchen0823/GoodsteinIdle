@@ -15,6 +15,9 @@ type Item = {
 }
 
 export const catalog = {
+  charger: { name: '自动充能', shop: '基础', description: '每秒自动赚取算力', price: 8, ratio: 3.1, max: 5 },
+  tap: { name: '点击增幅', shop: '基础', description: '每次点击多赚 1 点算力', price: 14, ratio: 3.5, max: 3, needs: 'charger' },
+  amplifier: { name: '双路增幅', shop: '基础', description: '点击和自动充能都提升 50%', price: 135, ratio: 4, max: 2, needs: 'charger' },
   clock: { name: '时钟频率', shop: '基础', description: '运算速度 ×2，后续每级 ×1.15', price: 2, repeatPrice: 960, ratio: 3.4, max: 5 },
   parallel: { name: '并行计算', shop: '基础', description: '算力产出 ×2，后续每级 ×1.25', price: 5, repeatPrice: 1350, ratio: 4, max: 5 },
   cache: { name: '高速缓存', shop: '基础', description: '运算速度 ×3，后续每级 ×1.15', price: 10, repeatPrice: 1800, ratio: 3.8, max: 4 },
@@ -40,6 +43,7 @@ export const catalog = {
 
 export type Key = keyof typeof catalog
 export const keys = Object.keys(catalog) as Key[]
+export const starters: Key[] = ['charger','tap','amplifier']
 export const item = (key: Key): Item => catalog[key]
 export type Levels = Record<Key, number>
 export const emptyLevels = () => Object.fromEntries(keys.map(k => [k, 0])) as Levels
@@ -63,6 +67,10 @@ export function lock(s: Wallet, key: Key): string {
   if (s.end === 'zero') return '本章已完成'
   if (s.levels[key] >= info.max) return '已完成'
   if (s.b === 2) return '先执行第一步'
+  if (starters.includes(key)) {
+    if (s.b >= SUMMIT) return '充能阶段已完成'
+    if (key === 'amplifier' && s.b < 11) return '跑完 9 圈解锁'
+  } else if (s.b < SUMMIT) return '跑完 21 圈解锁'
   if (info.shop === '引擎' && s.b < ENGINE) return '等待指数引擎'
   if (info.shop === '洞察' && !earned(s.b)) return '先消去第一个 ω'
   if (info.needs && !s.levels[info.needs]) return '需要' + item(info.needs).name
@@ -105,13 +113,27 @@ export function perCycle(s: Wallet) {
   const { parallel, power } = s.levels
   return (parallel ? 2 * 1.25 ** (parallel - 1) : 1) * 1.35 ** power
 }
+
+// Charging costs are separate from the wallet. Spending never undoes progress.
+export const lapCosts = [1, 3, 4, 6, 8, 11, 16, 22, 30, 40, 52, 66, 84, 106, 136, 172, 220, 280, 356, 452, 576] as const
+export function chargeCost(s: Position) {
+  return lapCosts[s.b - 2] ?? 0
+}
+export function clickPower(s: Wallet) {
+  return (1 + s.levels.tap) * 1.5 ** s.levels.amplifier
+}
+export function passivePower(s: Wallet) {
+  const n = s.levels.charger
+  return n ? 2 ** (n - 1) * 1.5 ** s.levels.amplifier : 0
+}
 export function production(s: Wallet) {
   if (s.b === 2 || s.end !== 'open' || stage(s) === 'one') return 0
+  if (s.b < SUMMIT) return passivePower(s)
   const l = s.levels
   const base = baseLog(s)
   const extra = l.feedback ? 1 + Math.min(base, 9) / 4 : 1
-  const engine = s.b === ENGINE ? (1 + (base - Math.log10(ENGINE + 1)) / 25) ** 0.56 * 1.7 ** l.generator : 1
-  return frequency(s) * perCycle(s) * extra * engine
+  const engine = s.b === ENGINE ? (1 + (base - Math.log10(ENGINE + 1)) / 35) ** 0.56 * 1.7 ** l.generator : 1
+  return passivePower(s) + frequency(s) * perCycle(s) * extra * engine
 }
 export function capacity(s: Wallet) {
   const l = s.levels

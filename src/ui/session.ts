@@ -1,10 +1,10 @@
 import { computed, onMounted, onUnmounted, reactive, ref, toRaw, watch } from 'vue'
-import { act, advance, buy, initial, TICK_MS, type Game } from '../core/game.ts'
+import { acknowledge, act, advance, buy, discovery, initial, startBoost, TICK_MS, type Game } from '../core/game.ts'
 import { BACKUP, decode, encode, STORAGE } from '../core/save.ts'
 import { item, type Key } from '../core/economy.ts'
-import { foldStats, resolved, stage } from '../core/math.ts'
+import { foldStats, stage } from '../core/math.ts'
 import { play } from './sound.ts'
-import type { Panel } from './content.ts'
+import { label, type Panel } from './content.ts'
 
 export function useSession() {
   const model = initial()
@@ -39,7 +39,7 @@ export function useSession() {
   function notify(text: string) {
     message.value = text
     window.clearTimeout(noteTimeout)
-    noteTimeout = window.setTimeout(() => { message.value = '' }, 3200)
+    noteTimeout = window.setTimeout(() => { message.value = '' }, 1950)
   }
 
   function save(backup = false) {
@@ -167,9 +167,26 @@ export function useSession() {
   function purchase(k: Key) {
     if (secondary.value) return
     tick()
+    if (discovery(g)) return
     if (buy(g, k)) {
       if (g.sound) play('buy')
-      notify(item(k).name + (item(k).max > 1 ? ' · 等级 ' + g.levels[k] : ' 已解锁'))
+      notify(label(k) + (item(k).max > 1 ? ' · Lv.' + g.levels[k] : ' 已解锁'))
+      save()
+    }
+  }
+  function continuePlay() {
+    if (secondary.value) return
+    tick()
+    if (acknowledge(g)) {
+      if (g.sound) play('buy')
+      save()
+    }
+  }
+  function boost() {
+    if (secondary.value) return
+    tick()
+    if (startBoost(g)) {
+      if (g.sound) play('event')
       save()
     }
   }
@@ -216,17 +233,13 @@ export function useSession() {
       save()
     }
     if (now === 'zero' && was === 'fading') panel.value = null
-    if (now === 'tail' && was === 'second') panel.value = 'years'
   })
-  watch(() => g.levels.analysis, (n, previous) => {
-    if (n && !previous && g.b === 23) {
+  watch(() => discovery(g), n => {
+    if (n && !secondary.value) {
       message.value = ''
-      panel.value = 'reveal'
-    }
-  })
-  watch(() => resolved(g.b), (n, old) => {
-    if (n === old + 1 && [1, 4, 12, 20].includes(n) && !panel.value) {
-      notify(({ 1: '获得洞察 · 可研究高效压缩', 4: '洞察已足够解锁自动购买', 12: '批量计算已开放 · 压缩能力 ×64', 20: '有限归纳法已开放' } as Record<number, string>)[n])
+      if (panel.value === 'shop') panel.value = null
+      if (g.sound) play('event')
+      save()
     }
   })
   onMounted(() => {
@@ -242,5 +255,5 @@ export function useSession() {
     window.removeEventListener('pagehide', onPageHide)
     window.removeEventListener('storage', onStorage)
   })
-  return { g, panel, state, message, local, away, recent, pulse, notify, save, click, purchase, takeOver, exportSave, requestImport, confirmReset, restoreBackup }
+  return { g, panel, state, message, local, away, recent, pulse, notify, save, click, purchase, boost, continuePlay, takeOver, exportSave, requestImport, confirmReset, restoreBackup }
 }

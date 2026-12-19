@@ -1,7 +1,7 @@
 import { digits, earned, ENGINE, origin, resolved, SECOND, stage, SUMMIT, type Position } from './math.ts'
 import {
-  affordable, capacity, emptyLevels, foldRate, foldWidth, frequency, item, keys, perCycle,
-  price, production, usesInsight, type Key, type Wallet,
+  affordable, capacity, chargeCost, clickPower, emptyLevels, foldRate, foldWidth, frequency,
+  item, keys, passivePower, price, production, usesInsight, type Key, type Wallet,
 } from './economy.ts'
 
 export const SWITCHES = ['run', 'compress', 'buy', 'fold', 'research', 'finish'] as const
@@ -10,11 +10,17 @@ export const SPEEDS = [1, 2, 10, 100] as const
 export type Speed = typeof SPEEDS[number]
 export const DURATION = 14
 export const TICK_MS = 100
+export const BOOST_TIME = 8
+export const BOOST_CYCLE = 90
+export const BOOST_POWER = 3
 export type Entry = Position & { at: number; reason: string }
 export interface Game extends Wallet {
-  version: 1
+  version: 2
   auto: Record<Switch, boolean>
   carry: number
+  charge: number
+  boost: number
+  learned: number
   reserve: number
   speed: Speed
   elapsed: number
@@ -31,9 +37,9 @@ export interface Game extends Wallet {
 
 export function initial(): Game {
   return {
-    ...origin(), version: 1, levels: emptyLevels(), cp: 0, lifetime: 0,
+    ...origin(), version: 2, levels: emptyLevels(), cp: 0, lifetime: 0,
     auto: { run: true, compress: true, buy: true, fold: true, research: true, finish: false },
-    carry: 0, reserve: 0, speed: 1, elapsed: 0, simulated: 0, manual: 0, purchases: 0,
+    carry: 0, charge: 0, boost: 0, learned: 0, reserve: 0, speed: 1, elapsed: 0, simulated: 0, manual: 0, purchases: 0,
     flare: 0, sound: false, motion: true, preview: 0, logs: [], savedAt: Date.now(),
   }
 }
@@ -106,6 +112,16 @@ function reach(s: Game, b: number, note?: string) {
   else if (note) record(s, note)
 }
 
+function charge(s: Game, energy: number, manual: boolean) {
+  gain(s, energy)
+  s.charge += energy
+  while (s.b < SUMMIT && s.charge >= chargeCost(s) - 1e-8) {
+    s.charge = Math.max(0, s.charge - chargeCost(s))
+    reach(s, s.b + 1, manual ? '点击充能' : '自动充能')
+  }
+  if (s.b === SUMMIT) s.charge = 0
+}
+
 function fold(s: Game, cycles: number) {
   const count = Math.min(SECOND - 1 - s.folded, cycles * foldWidth(s))
   if (count <= 0) return
@@ -132,11 +148,30 @@ function borrowLast(s: Game) {
   record(s, '无限已经耗尽')
 }
 
+/** These boundaries are also stops for offline runs and held buttons.
+ * Progress remains at the discovery until the player chooses to continue. */
+export function lessonNumber(b: number) {
+  const n = resolved(b)
+  return n >= 20 ? 5 : n >= 12 ? 4 : n >= 4 ? 3 : n >= 1 ? 2 : b >= 11 ? 1 : 0
+}
+export function discovery(s: Game) {
+  if (s.b >= SECOND || s.b === SUMMIT || s.b < 11) return 0
+  const num = lessonNumber(s.b)
+  return num > s.learned ? num : 0
+}
+export function acknowledge(s: Game) {
+  const num = discovery(s)
+  if (!num) return false
+  s.learned = num
+  return true
+}
+
 export function act(s: Game): boolean {
+  if (discovery(s)) return false
   const key = studyNeeded(s)
   if (key) {
     if (key === 'analysis' && !affordable(s, key)) {
-      gain(s, perCycle(s))
+      gain(s, clickPower(s))
       s.manual++
       return true
     }
@@ -145,13 +180,13 @@ export function act(s: Game): boolean {
   switch (stage(s)) {
     case 'origin':
     case 'walk':
-      gain(s, perCycle(s))
-      reach(s, s.b + 1, '手动演算')
+      charge(s, clickPower(s), true)
       break
     case 'summit':
       reach(s, 24, '首次二阶借位')
       break
     case 'descent':
+      gain(s, clickPower(s))
       if (digits(s.b).d > 0) finiteRun(s, 1, true)
       else if (s.levels.fold) reach(s, 2 * s.b + 1)
       else reach(s, s.b + 1, '一阶借位')
@@ -163,6 +198,7 @@ export function act(s: Game): boolean {
       reach(s, ENGINE)
       break
     case 'engine':
+      gain(s, clickPower(s))
       fold(s, 1)
       break
     case 'one':
@@ -184,9 +220,9 @@ export function act(s: Game): boolean {
 }
 
 export function running(s: Game) {
-  if (!s.auto.run || s.end === 'zero') return false
+  if (!s.auto.run || s.end === 'zero' || discovery(s)) return false
   switch (stage(s)) {
-    case 'walk': return true
+    case 'walk': return !!s.levels.charger
     case 'descent':
       if (digits(s.b).d) return true
       return !s.levels.induction || (s.auto.fold && !!s.levels.autoFold)
@@ -197,24 +233,31 @@ export function running(s: Game) {
   }
 }
 
+export function boostTime(s: Game) {
+  return Math.max(0, s.boost - (BOOST_CYCLE - BOOST_TIME))
+}
+export function autoFactor(s: Game) {
+  return boostTime(s) > 0 ? BOOST_POWER : 1
+}
+export function startBoost(s: Game) {
+  if (s.boost > 0 || !running(s) || !['descent','engine'].includes(stage(s))) return false
+  s.boost = BOOST_CYCLE
+  return true
+}
+
 /** Project to the last ω at current equipment levels. Only the time that
  * fits into the bank may be spent faster than real time. */
 export function secondsToLastOmega(s: Game) {
   const cycles = Math.ceil((SECOND - 1 - s.folded) / foldWidth(s))
   if (!cycles) return 0
-  const time = (cycles - s.carry) / foldRate(s)
+  const unboosted = (cycles - s.carry) / foldRate(s)
+  const time = Math.max(unboosted / BOOST_POWER, unboosted - boostTime(s) * (BOOST_POWER - 1))
   return Math.max(time / s.speed, time - s.reserve)
 }
 
 /** One batch stops at the next meaningful coefficient boundary. */
 function batch(s: Game, cycles: number) {
-  if (s.b < SUMMIT) {
-    const n = Math.min(SUMMIT - s.b, cycles)
-    for (let i = 0; i < n; i++) {
-      gain(s, perCycle(s))
-      reach(s, s.b + 1, '自动演算')
-    }
-  } else if (s.b === ENGINE) {
+  if (s.b === ENGINE) {
     fold(s, cycles)
   } else if (digits(s.b).d) {
     finiteRun(s, cycles, false)
@@ -257,6 +300,7 @@ function simulate(s: Game, seconds: number, toBank: boolean) {
     }
     if (!running(s)) {
       if (toBank) break
+      if (discovery(s)) break
       if (s.b >= SUMMIT) gain(s, production(s) * left)
       spend(left)
       autoPurchase(s)
@@ -268,21 +312,29 @@ function simulate(s: Game, seconds: number, toBank: boolean) {
       s.manual--
       continue
     }
+    if (s.b < SUMMIT) {
+      const perSecond = passivePower(s)
+      const t = Math.min(left, (chargeCost(s) - s.charge) / perSecond)
+      spend(t)
+      charge(s, t * perSecond, false)
+      continue
+    }
     // Match the live 100 ms clock, even across a borrow part way through a
     // tick. An unattended run lasting over an hour uses larger batches but
     // still stops at each change of coefficient and never drops wall time.
     autoPurchase(s)
-    const hz = rate(s)
+    const factor = autoFactor(s)
+    const hz = rate(s) * factor
     if (tickLeft < 1e-8) {
       tickLeft = ticks++ < 40000 ? TICK_MS / 1000 : Math.max(1, Math.floor(left / 64))
     }
-    let t = Math.min(left, tickLeft)
+    let t = Math.min(left, tickLeft, boostTime(s) || Infinity)
     let toBoundary = 1
-    if (s.b < SUMMIT) toBoundary = SUMMIT - s.b
-    else if (s.b === ENGINE) toBoundary = Math.ceil((SECOND - 1 - s.folded) / foldWidth(s))
+    if (s.b === ENGINE) toBoundary = Math.ceil((SECOND - 1 - s.folded) / foldWidth(s))
     else if (digits(s.b).d) toBoundary = Math.max(1, Math.ceil(digits(s.b).d / (s.auto.compress ? capacity(s) : 1)))
     t = Math.min(t, (toBoundary - s.carry) / hz)
-    if (s.b >= SUMMIT) gain(s, production(s) * t)
+    gain(s, production(s) * t * factor)
+    s.boost = Math.max(0, s.boost - t)
     spend(t)
     tickLeft -= t
     s.carry += t * hz
