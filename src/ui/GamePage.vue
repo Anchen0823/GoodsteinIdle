@@ -75,7 +75,7 @@ const lockedText: Record<Switch, string> = {
     </div>
   </div>
   <slot name="readings"/>
-  <div v-if="['shop','auto','saved','settings','help'].includes(id)" class="page-note" role="status">
+  <div v-if="(['shop','auto'].includes(id) && g.end==='open') || (message && ['saved','settings','help'].includes(id))" class="page-note" role="status">
     {{ message || (id==='shop' && !g.levels.charger && g.b<23 ? '长按充能，攒够 8 算力就能让星盘自己转。' : '') }}
   </div>
   <div class="page-body">

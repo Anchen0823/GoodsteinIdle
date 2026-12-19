@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { Activity, ArrowUp, Check, Cpu, Gem, Gauge, Hand, Layers, LockKeyhole, Sparkles, Zap, Orbit, Bot, Radio } from '@lucide/vue'
 import {
   affordable, balance, capacity, clickPower, departments, focusOf, focuses, foldRate, foldWidth, frequency,
@@ -15,9 +15,12 @@ const props = defineProps<{ g: Game; full?: boolean; income?: number }>()
 defineEmits<{ buy: [key: Key, amount: Amount]; batch: [tab: Department]; save: [] }>()
 const s = props.g
 const stageTab = computed<Department>(() => s.b < SUMMIT ? '充能' : s.b < ENGINE ? '基础' : '引擎')
-const tab = ref<Department>(stageTab.value === '基础' && nextTech(s) ? '洞察' : stageTab.value)
-watch(stageTab, active => { tab.value = active })
-const amount = ref<Amount>(1)
+const choice = defineModel<Department|null>('choice', {default:null})
+const amount = defineModel<Amount>('amount', {default:1})
+const defaultTab = stageTab.value === '基础' && nextTech(s) ? '洞察' : stageTab.value
+const initialStage = stageTab.value
+const tab = computed(() => choice.value ?? (stageTab.value===initialStage ? defaultTab : stageTab.value))
+const archived = computed(() => s.end==='zero' || (tab.value==='基础' && s.b>=SECOND))
 const amounts = [1,5,'max'] as const
 const groups = computed(() => departments.filter(d => {
   if (d==='充能') return s.b<SUMMIT
@@ -53,6 +56,12 @@ function effect(k: Key, count: number) {
   const next = { b:s.b, folded:s.folded, end:s.end, cp:s.cp, lifetime:s.lifetime, focus:s.focus, levels: { ...s.levels, [k]: preview ? n+Math.max(1,count) : n } }
   const change = (a:number,b:number) => short(a,2) + (a===b ? '' : ' → ' + short(b,2))
   const gain = (g:typeof next) => production(g)*autoFactor(s)
+  if(s.end==='zero') {
+    if(k==='generator') return '引擎产量 ×'+short(1.7**n,2)
+    if(k==='power') return '基础产量 ×'+short(1.35**n,2)
+    if(k==='parallel') return '每轮算力 ×'+short(n ? 2*1.25**(n-1) : 1,2)
+    if(k==='feedback') return n ? '每轮算力 ×3.25' : '随进制提高收入'
+  }
   switch(k) {
     case 'charger': return change(passivePower(s), passivePower(next)) + ' 算力 / 秒'
     case 'tap': return change(clickPower(s),clickPower(next)) + ' 算力 / 次'
@@ -100,7 +109,7 @@ const rows = computed(() => list.value.map(k => {
   <template v-if="full">
     <div class="target-line">
       <Orbit :size="17"/>
-      <template v-if="s.end==='zero'">已归零</template>
+      <template v-if="s.end==='zero'">{{ timeText(s.elapsed) }} 归零 · 共升级 {{ s.purchases }} 次</template>
       <template v-else-if="s.b<SUMMIT">第 21 步解锁序数视角</template>
       <template v-else-if="s.b<ENGINE">已消去 {{ resolved(s.b) }} / 23 个 ω</template>
       <template v-else-if="goal<SECOND">折叠 {{ group(goal) }} 个 ω · 引擎增产 10%</template>
@@ -117,10 +126,10 @@ const rows = computed(() => list.value.map(k => {
     </div>
     <div class="store-tools">
       <div v-if="groups.length>1" class="departments" aria-label="升级类别">
-        <button v-for="d in groups" :key="d" :aria-pressed="tab===d" @click="tab=d">{{ d }}<i v-if="ready(d)"></i></button>
+        <button v-for="d in groups" :key="d" :aria-pressed="tab===d" @click="choice=d">{{ d }}<i v-if="ready(d)"></i></button>
       </div>
       <span v-else class="early-label">充能</span>
-      <div class="bulk">
+      <div v-if="!archived" class="bulk">
         <div class="segments" aria-label="单项购买数量">
           <button v-for="n in amounts" :key="n" :aria-pressed="amount===n" @click="amount=n">{{ n==='max' ? '最大' : '×'+n }}</button>
         </div>
@@ -128,7 +137,7 @@ const rows = computed(() => list.value.map(k => {
       </div>
     </div>
   </template>
-  <section class="upgrades" :class="{ full }" :aria-label="full ? tab+'升级' : '快捷升级'">
+  <section class="upgrades" :class="{ full, archived:full && archived }" :aria-label="full ? tab+'升级' : '快捷升级'">
     <button v-for="row of rows" :key="row.k" class="upgrade" :data-upgrade="row.k"
       :aria-label="label(row.k)" :title="label(row.k)+' · '+row.effect+' · '+(row.reason || group(row.cost)+(usesInsight(row.k)?' 洞察':' 算力'))"
       :class="{ins:usesInsight(row.k),ready:row.count,done:done(row.k)}" :disabled="!row.count" @click="$emit('buy',row.k,amount)">
@@ -138,7 +147,8 @@ const rows = computed(() => list.value.map(k => {
         <span>{{ row.effect }}</span>
         <small v-if="full && rankNote(row.k)" class="rank-note">{{ rankNote(row.k) }}</small>
       </span>
-      <span v-if="done(row.k)" class="done-text"><Check :size="15"/>{{ item(row.k).max===1 ? '已习得' : '满级' }}</span>
+      <span v-if="full && archived" class="done-text">{{ s.levels[row.k] ? (done(row.k) ? '已完成' : '') : '未研究' }}<Check v-if="done(row.k)" :size="15"/></span>
+      <span v-else-if="done(row.k)" class="done-text"><Check :size="15"/>{{ item(row.k).max===1 ? '已习得' : '满级' }}</span>
       <span v-else-if="row.reason" class="locked"><LockKeyhole :size="12"/>{{ row.reason }}</span>
       <span v-else class="price">
         <span v-if="full && row.count>1" class="buy-count">+{{ row.count }} 级</span>

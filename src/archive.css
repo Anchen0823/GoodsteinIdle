@@ -28,7 +28,7 @@
 .tree button.known { border-color: #dab57978; color: var(--gold); background: linear-gradient(130deg,#303042,#172437); }
 .tree button[aria-pressed=true] { border-color: var(--gold); box-shadow: 0 0 0 2px #f2c69033, 0 0 24px #f2c69018; color: #fff4d9; }
 .tree button:hover { background: #273441; }
-.page {
+.theorem-panel {
   border: 1px solid #55616b80;
   padding: 21px;
   margin-top: 10px;
@@ -36,10 +36,10 @@
   background: radial-gradient(ellipse at center top,#1c2e48,transparent 60%),#101e33;
 }
 .page-meta { color: var(--muted); font-size: 13px; justify-content: space-between; }
-.page .song { font-size: 22px; text-align: center; margin: 20px 0 6px; color: var(--paper); }
+.theorem-panel .song { font-size: 22px; text-align: center; margin: 20px 0 6px; color: var(--paper); }
 .theorem { padding: 10px 0 19px; text-align: center; color: var(--gold); font-size: 21px; }
 .unmet { margin: 20px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
-.page details { margin-top: 12px; border-top: 1px solid var(--line); }
+.theorem-panel details { margin-top: 12px; border-top: 1px solid var(--line); }
 details p { font-size: 14px; line-height: 1.88; color: #bfcee6; margin: 0 0 10px; }
 summary { font-size: 14px; color: var(--pale); padding: 14px 0; cursor: pointer; }
 .proof { font-size: 13px; margin-top: 10px; overflow-wrap: anywhere; }
