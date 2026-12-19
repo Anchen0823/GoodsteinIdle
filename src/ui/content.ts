@@ -1,5 +1,5 @@
 import { digits, ENGINE, natural, resolved, SECOND, stage, SUMMIT } from '../core/math.ts'
-import { affordable, capacity, clickPower, foldWidth, item, lock, price, type Key } from '../core/economy.ts'
+import { affordable, capacity, clickPower, foldWidth, item, lock, type Key } from '../core/economy.ts'
 import { running, type Game } from '../core/game.ts'
 import { short } from '../core/format.ts'
 
@@ -77,9 +77,11 @@ export function hint(s: Game) {
   }
   if (!running(s)) return '手动演算中 · 可在自动化中恢复'
   if (s.b < SECOND) {
-    const k = nextTech(s)
-    if (k && affordable(s,k)) return price(s,k) + ' 洞察可解锁「' + label(k) + '」'
-    if (!resolved(s.b)) return '数字在长大，序数却在倒数'
+    if (s.b < 47) return '数字在长大，序数却在倒数'
+    if (!digits(s.b).d) return '末尾减到 0，向左借一个 ω'
+    if (!resolved(s.b)) return 'ω 少了一个，所以整个序数变小了'
+    if (!s.levels.efficient) return '用 2 洞察，让末尾的数减得更快'
+    if (!s.levels.autoBuy && resolved(s.b) >= 4) return '解锁自动购买，算力够了就能自己升级'
     return '每消去一个 ω，就能获得洞察'
   }
   if (s.b < ENGINE) return '最后的 ω² 可以展开为四亿多个 ω'
