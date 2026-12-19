@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ArrowRight, BookOpen, Check, ChevronRight, CircleHelp, Clock3, FastForward, Gem, History, Pause, Play, RotateCcw, Save, Settings, SlidersHorizontal, Telescope, Trophy, Zap } from '@lucide/vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ArrowRight, BookOpen, Orbit, ChevronsUp, Check, ChevronRight, CircleHelp, Clock3, FastForward, Gem, History, Pause, Play, RotateCcw, Save, Settings, SlidersHorizontal, Telescope, Trophy, Zap } from '@lucide/vue'
 import { autoFactor, boostTime, BOOST_CYCLE, DURATION, running, secondsToLastOmega } from './core/game.ts'
-import { balance, chargeCost, production, velocity } from './core/economy.ts'
+import { affordable, balance, chargeCost, keys, nextPower, production, velocity } from './core/economy.ts'
 import { clock, decreasing, short, timeText } from './core/format.ts'
 import { digits, ENGINE, group, ordinal, readout, resolved, SECOND, SUMMIT } from './core/math.ts'
 import { useSession } from './ui/session.ts'
@@ -10,10 +10,17 @@ import { actionGain, actionName, example, hint, type Panel } from './ui/content.
 import ChargeRing from './ui/ChargeRing.vue'
 import Formula from './ui/Formula.vue'
 import UpgradePanel from './ui/UpgradePanel.vue'
-import Overlay from './ui/Overlay.vue'
+import GamePage from './ui/GamePage.vue'
+import { pathFor } from './ui/navigation.ts'
 
 const session = useSession()
-const {g, panel, state, message, local, pulse, save, click, purchase, boost} = session
+const {g, panel, state, message, local, pulse, save, open, click, purchase, purchasePage, boost} = session
+const tabs = [
+  [null, '星盘', Orbit], ['shop', '升级', ChevronsUp], ['auto', '自动化', SlidersHorizontal],
+  ['theory', '定理', Telescope], ['log', '记录', History],
+] as const
+const available = computed(() => keys.filter(k => k !== 'analysis' && affordable(g,k)).length)
+const main = ref<HTMLElement>()
 const warm = computed(() => g.b < SUMMIT)
 const mid = computed(() => state.value === 'descent')
 const engine = computed(() => state.value === 'engine')
@@ -53,7 +60,8 @@ const fraction = computed(() => warm.value ? (g.b - 2) / 21 :
 const busy = computed(() => boostTime(g) > 0)
 const line = computed(() => {
   if (message.value) return message.value
-  return hint(g) || (short(speed.value) + ' ω / 秒  ·  已折叠 ' + short(g.folded) + ' ω')
+  const goal = nextPower(g.folded)
+  return hint(g) || (short(speed.value) + ' ω / 秒  ·  ' + (goal < SECOND ? '折叠到 ' + short(goal) + ' ω，增产 10%' : '已折叠 ' + short(g.folded) + ' ω'))
 })
 const floaters = ref<{id:number;text:string}[]>([])
 let nextId = 0
@@ -78,24 +86,31 @@ function replayEnding(){
     if(replay.value>=DURATION) stopReplay()
   },60)
 }
-function open(id:Panel|null){
-  if(panel.value==='other')return
+watch(panel, async () => {
   stopHold()
   stopReplay()
-  panel.value=id
+  floaters.value=[]
+  await nextTick()
+  window.scrollTo(0,0)
+  main.value?.focus({preventScroll:true})
+})
+function changePage(id: Panel|null, e: MouseEvent){
+  if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey) return
+  e.preventDefault()
+  open(id)
 }
 function push(){
-  if(panel.value || !normal.value) return
+  if((panel.value && panel.value!=='shop') || !normal.value) return
   const gain=actionGain(g)
   click()
-  if(g.motion && gain && normal.value && gain.length < 12){
+  if(!panel.value && g.motion && gain && normal.value && gain.length < 12){
     const id=nextId++
     floaters.value.push({id,text:gain})
     setTimeout(()=>{floaters.value=floaters.value.filter(f=>f.id!==id)},670)
   }
 }
 function begin(){
-  if(!normal.value || panel.value || holdTimer)return
+  if(!normal.value || (panel.value && panel.value!=='shop') || holdTimer)return
   didRepeat=false
   holdTimer=window.setTimeout(()=>{
     didRepeat=true
@@ -108,7 +123,12 @@ function tap(e:MouseEvent){
   didRepeat=false
 }
 function keydown(e:KeyboardEvent){
-  if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||panel.value||!normal.value)return
+  if(e.key==='Escape' && panel.value) {
+    if(e.target instanceof HTMLInputElement && e.target.value) return
+    open(['import','reset'].includes(panel.value) ? 'saved' : null)
+    return
+  }
+  if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||(panel.value && panel.value!=='shop')||!normal.value)return
   if(e.target instanceof HTMLElement && e.target.matches('input, select, a, button:focus-visible'))return
   e.preventDefault()
   if(!e.repeat){push();begin()}
@@ -143,17 +163,22 @@ onUnmounted(()=>{
 </script>
 
 <template>
-  <div class="game" :class="{ accelerated:busy, later:engine, cleared:won, sunrise:movie, still:!g.motion }">
+  <div class="game" :class="{ interior:!!panel, accelerated:busy, later:engine, cleared:won, sunrise:movie, still:!g.motion }">
     <header class="topbar">
-      <div class="wordmark"><img src="/mark.svg" width="36" height="36" alt=""/>Goodstein <i>Idle</i></div>
-      <nav aria-label="游戏菜单">
-        <button aria-label="定理树" title="定理树" @click="open('theory')"><Telescope/></button>
-        <button aria-label="成就" title="成就" @click="open('awards')"><Trophy/></button>
-        <button aria-label="玩法与词典" title="玩法与词典" @click="open('help')"><BookOpen/></button>
-        <button aria-label="设置" title="设置" @click="open('settings')"><Settings/></button>
+      <a href="#/" class="wordmark" @click="changePage(null,$event)"><img src="/mark.svg" width="36" height="36" alt=""/>Goodstein <i>Idle</i></a>
+      <nav class="destinations" aria-label="主要页面">
+        <a v-for="[id,name,icon] of tabs" :key="name" :href="pathFor(id)" :aria-current="panel === id ? 'page' : undefined"
+          @click="changePage(id,$event)">
+          <component :is="icon"/>{{ name }}<i v-if="id==='shop' && available" :title="available + ' 项可升级'"></i>
+        </a>
+      </nav>
+      <nav class="utility" aria-label="游戏菜单">
+        <button aria-label="成就" title="成就" :aria-current="panel==='awards'?'page':undefined" @click="open('awards')"><Trophy/></button>
+        <button aria-label="玩法与词典" title="玩法与词典" :aria-current="panel==='help'?'page':undefined" @click="open('help')"><BookOpen/></button>
+        <button aria-label="设置" title="设置" :aria-current="panel==='settings'?'page':undefined" @click="open('settings')"><Settings/></button>
       </nav>
     </header>
-    <main :class="{ending:movie || won}">
+    <main v-if="!panel" ref="main" class="home" tabindex="-1" :class="{ending:movie || won}">
       <section class="play" aria-label="演算">
         <div class="phase">{{ won ? '第一章 · 有限的尽头' : engine ? '第一章 · 指数引擎' : '第一章 · 从 4 到 0' }}</div>
         <div class="ring-zone" :class="{playable: normal}" @pointerdown="begin" @click="tap" @contextmenu.prevent>
@@ -202,20 +227,37 @@ onUnmounted(()=>{
             <button v-if="g.levels.charger || !warm" :title="g.auto.run?'暂停自动运转':'恢复自动运转'" :aria-label="g.auto.run?'暂停自动运转':'恢复自动运转'" @click="toggle">
               <Pause v-if="g.auto.run"/><Play v-else/>
             </button>
-            <button v-if="!warm" title="自动化" aria-label="自动化" @click="open('auto')"><SlidersHorizontal/></button>
-            <button v-if="!warm" @click="open('shop')">全部升级<ChevronRight/></button>
+            <button @click="open('shop')">升级<ChevronRight/></button>
           </div>
         </div>
         <UpgradePanel v-if="g.b < SECOND || engine" :g="g" @buy="purchase"/>
       </section>
     </main>
-    <footer>
-      <button @click="open('saved')" :class="{warn: !local}" aria-label="管理存档"><Save v-if="!local"/><Check v-else/>{{ local ? '已保存' : '未保存' }}</button>
-      <button v-if="g.reserve>=1 && !won" @click="open('auto')" class="reserve"><Clock3/>储备 {{ timeText(g.reserve) }} · {{ g.speed }}×</button>
-      <button @click="open('log')" class="clock" aria-label="演算记录"><History/>记录 · {{ clock(g.elapsed) }}</button>
-    </footer>
-    <Overlay v-if="panel" :id="panel" :session="session" @open="open">
-      <UpgradePanel v-if="panel==='shop'" full :g="g" @buy="purchase"/>
+    <main v-else ref="main" class="page" tabindex="-1" :class="panel">
+      <GamePage :key="panel" :id="panel" :session="session" @open="open">
+        <template #status>
+          <button v-if="won" class="return-link" @click="open(null)">第一章已完成 <ArrowRight :size="16"/></button>
+          <button v-else-if="movie" class="return-link" @click="open(null)">观看归零 <ArrowRight :size="16"/></button>
+          <template v-else-if="panel === 'shop' || panel === 'auto'">
+            <button class="page-action" @pointerdown="panel==='shop' ? begin() : undefined" @click="panel==='shop' ? tap($event) : click()" @contextmenu.prevent>
+              {{ actionName(g) }} {{ actionGain(g) }}
+            </button>
+            <button v-if="mid || engine" class="page-action" :disabled="g.boost>0 || !automatic" @click="boost">
+              <FastForward :size="15"/>{{ busy ? '3× · '+Math.ceil(boostTime(g))+'s' : g.boost>0 ? Math.ceil(g.boost)+' 秒' : '超频 ×3' }}
+            </button>
+          </template>
+        </template>
+        <template #readings v-if="panel==='shop' || panel==='auto'">
+          <div class="page-readings">
+            <div><span><Zap/>算力</span><b>{{ short(Math.floor(g.cp)) }}</b><em v-if="income">+{{ short(income,2) }}/秒</em><em v-else-if="!g.auto.run">已暂停</em></div>
+            <div v-if="count>0" class="ins"><span><Gem/>洞察</span><b>{{ short(balance(g)) }}</b></div>
+            <button v-if="g.levels.analysis" class="mini-ordinal" @click="open('stats')">
+              <span>当前序数</span><Formula :text="ordinal(g)"/>
+            </button>
+            <div v-else><span>充能进度</span><b>{{ g.b-2 }} / 21</b><em>步</em></div>
+          </div>
+        </template>
+        <UpgradePanel v-if="panel==='shop'" full :g="g" :income="income" @buy="purchase" @batch="purchasePage" @save="save()"/>
       <template v-if="panel==='stats'">
         <div class="slab lesson">
           <h3>当前序数　<Formula :text="ordinal(g)"/></h3>
@@ -232,6 +274,12 @@ onUnmounted(()=>{
         </div>
         <div class="actions"><button class="secondary" @click="open('manual')">逐步试算</button><button class="secondary" @click="open('log')">演算记录</button></div>
       </template>
-    </Overlay>
+      </GamePage>
+    </main>
+    <footer v-if="panel!=='other'">
+      <button @click="open('saved')" :class="{warn: !local}" aria-label="管理存档"><Save v-if="!local"/><Check v-else/>{{ local ? '已保存' : '未保存' }}</button>
+      <button v-if="g.reserve>=1 && !won" @click="open('auto')" class="reserve"><Clock3/>储备 {{ timeText(g.reserve) }} · {{ g.speed }}×</button>
+      <button @click="open('log')" class="clock" aria-label="演算记录"><History/>记录 · {{ clock(g.elapsed) }}</button>
+    </footer>
   </div>
 </template>

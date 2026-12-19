@@ -87,5 +87,6 @@ export function hint(s: Game) {
   if (s.b < ENGINE) return '最后的 ω² 可以展开为四亿多个 ω'
   if (s.folded >= SECOND - 1) return '当序数归零，数字也会归零'
   if (!s.levels.autoResearch && affordable(s,'autoResearch')) return '可以开启自动研究了'
+  if (s.levels.width >= 4 && s.focus !== 'balanced') return s.focus === 'sprint' ? '冲刺中 · 转速 ×1.5，算力 ×0.75' : '增产中 · 算力 ×1.35，转速 ×0.75'
   return ''
 }
