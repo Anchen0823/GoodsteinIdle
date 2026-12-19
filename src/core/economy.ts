@@ -21,7 +21,7 @@ export const catalog = {
   clock: { name: '时钟频率', shop: '基础', description: '运算速度 ×2，后续每级 ×1.15', price: 2, repeatPrice: 960, ratio: 3.4, max: 5 },
   parallel: { name: '并行计算', shop: '基础', description: '算力产出 ×2，后续每级 ×1.25', price: 5, repeatPrice: 1350, ratio: 4, max: 5 },
   cache: { name: '高速缓存', shop: '基础', description: '运算速度 ×3，后续每级 ×1.15', price: 10, repeatPrice: 1800, ratio: 3.8, max: 4 },
-  analysis: { name: '结构分析', shop: '基础', description: '揭示隐藏的序数，持续产生算力', price: 15, max: 1 },
+  analysis: { name: '序数视角', shop: '基础', description: '第 21 步自动解锁', price: 0, max: 1 },
   compress: { name: '有限项压缩', shop: '基础', description: '每次消去的有限项数量 ×2', price: 430, ratio: 1.55, max: 30, needs: 'analysis' },
   power: { name: '算力阵列', shop: '基础', description: '算力产出 ×1.35', price: 3200, ratio: 5, max: 4, needs: 'analysis' },
   relay: { name: '脉冲接力', shop: '基础', description: '每次手动额外执行 1 轮压缩', price: 500, ratio: 3, max: 5, needs: 'analysis' },
@@ -69,8 +69,8 @@ export function lock(s: Wallet, key: Key): string {
   if (s.b === 2) return '先执行第一步'
   if (starters.includes(key)) {
     if (s.b >= SUMMIT) return '充能阶段已完成'
-    if (key === 'amplifier' && s.b < 11) return '跑完 9 圈解锁'
-  } else if (s.b < SUMMIT) return '跑完 21 圈解锁'
+    if (key === 'amplifier' && s.b < 11) return '完成第 9 步解锁'
+  } else if (s.b < SUMMIT) return '完成第 21 步解锁'
   if (info.shop === '引擎' && s.b < ENGINE) return '等待指数引擎'
   if (info.shop === '洞察' && !earned(s.b)) return '先消去第一个 ω'
   if (info.needs && !s.levels[info.needs]) return '需要' + item(info.needs).name

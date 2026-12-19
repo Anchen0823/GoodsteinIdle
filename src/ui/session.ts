@@ -1,9 +1,11 @@
 import { computed, onMounted, onUnmounted, reactive, ref, toRaw, watch } from 'vue'
-import { acknowledge, act, advance, buy, discovery, initial, startBoost, TICK_MS, type Game } from '../core/game.ts'
+import { act, advance, buy, initial, startBoost, TICK_MS, type Game } from '../core/game.ts'
 import { BACKUP, decode, encode, STORAGE } from '../core/save.ts'
 import { item, type Key } from '../core/economy.ts'
 import { foldStats, stage } from '../core/math.ts'
 import { play } from './sound.ts'
+import { discoveryText } from './guide.ts'
+import { timeText } from '../core/format.ts'
 import { label, type Panel } from './content.ts'
 
 export function useSession() {
@@ -14,7 +16,6 @@ export function useSession() {
   const message = ref('')
   const local = ref(true)
   const secondary = ref(false)
-  const away = ref({ seconds: 0, banked: 0, progress: 0 })
   const pulse = ref(0)
   const recent = ref<ReturnType<typeof foldStats> | null>(null)
   let sample: { time: number; folded: number } | null = null
@@ -36,10 +37,10 @@ export function useSession() {
   let untrusted = false
   const state = computed(() => stage(g))
 
-  function notify(text: string) {
+  function notify(text: string, duration = 2600) {
     message.value = text
     window.clearTimeout(noteTimeout)
-    noteTimeout = window.setTimeout(() => { message.value = '' }, 1950)
+    noteTimeout = window.setTimeout(() => { message.value = '' }, duration)
   }
 
   function save(backup = false) {
@@ -73,8 +74,8 @@ export function useSession() {
       Object.assign(g, next)
     } else advance(g, seconds)
     if (seconds >= 15) {
-      away.value = { seconds, banked: g.reserve - bank, progress: g.simulated - before }
-      panel.value = 'offline'
+      const stored = g.reserve - bank
+      notify('离线演算 ' + timeText(g.simulated - before) + (stored >= 1 ? ' · 储备 +' + timeText(stored) : ''), 4200)
     }
   }
 
@@ -167,18 +168,9 @@ export function useSession() {
   function purchase(k: Key) {
     if (secondary.value) return
     tick()
-    if (discovery(g)) return
     if (buy(g, k)) {
       if (g.sound) play('buy')
       notify(label(k) + (item(k).max > 1 ? ' · Lv.' + g.levels[k] : ' 已解锁'))
-      save()
-    }
-  }
-  function continuePlay() {
-    if (secondary.value) return
-    tick()
-    if (acknowledge(g)) {
-      if (g.sound) play('buy')
       save()
     }
   }
@@ -229,18 +221,14 @@ export function useSession() {
     if (['summit','second','tail','engine','one','zero'].includes(now)) {
       pulse.value++
       if (g.sound) play(now === 'zero' ? 'finish' : 'event')
-      if (panel.value === 'shop' && now !== 'engine') panel.value = null
       save()
     }
-    if (now === 'zero' && was === 'fading') panel.value = null
+    if (now === 'zero' && was === 'fading' && panel.value === 'shop') panel.value = null
   })
-  watch(() => discovery(g), n => {
-    if (n && !secondary.value) {
-      message.value = ''
-      if (panel.value === 'shop') panel.value = null
-      if (g.sound) play('event')
-      save()
-    }
+  watch(() => discoveryText(g.b), text => {
+    if (!text || g.end === 'zero') return
+    notify(text, 4800)
+    if (g.sound) play('event')
   })
   onMounted(() => {
     timer = window.setInterval(tick, TICK_MS)
@@ -255,5 +243,5 @@ export function useSession() {
     window.removeEventListener('pagehide', onPageHide)
     window.removeEventListener('storage', onStorage)
   })
-  return { g, panel, state, message, local, away, recent, pulse, notify, save, click, purchase, boost, continuePlay, takeOver, exportSave, requestImport, confirmReset, restoreBackup }
+  return { g, panel, state, message, local, recent, pulse, notify, save, click, purchase, boost, takeOver, exportSave, requestImport, confirmReset, restoreBackup }
 }

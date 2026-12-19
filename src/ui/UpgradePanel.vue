@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Activity, ArrowUp, Check, ChevronRight, Cpu, Gem, Gauge, Hand, Layers, LockKeyhole, Sparkles, Zap } from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
+import { Activity, ArrowUp, Check, Cpu, Gem, Gauge, Hand, Layers, LockKeyhole, Sparkles, Zap } from '@lucide/vue'
 import { affordable, balance, clickPower, foldWidth, frequency, item, keys, lock, passivePower, price, starters, usesInsight, type Key, type Shop } from '../core/economy.ts'
 import type { Game } from '../core/game.ts'
-import { ENGINE, SUMMIT } from '../core/math.ts'
+import { ENGINE } from '../core/math.ts'
 import { short } from '../core/format.ts'
 import { focusUpgrades, label, nextTech } from './content.ts'
 
 const props = defineProps<{ g: Game; full?: boolean }>()
-defineEmits<{ buy: [key: Key]; expand: [] }>()
+defineEmits<{ buy: [key: Key] }>()
 const tab = ref<Shop>(props.g.b === ENGINE ? '引擎' : nextTech(props.g) ? '洞察' : '基础')
+watch(() => props.g.b === ENGINE, active => {
+  if (active) tab.value = '引擎'
+})
 const groups = computed<Shop[]>(() => props.g.b === ENGINE ? ['引擎','洞察','基础'] : ['基础','洞察'])
 const list = computed(() => !props.full ? focusUpgrades(props.g) : keys.filter(k=>item(k).shop===tab.value && !starters.includes(k) && k!=='analysis'))
 const cash = computed(() => balance(props.g))
@@ -27,16 +30,16 @@ function effect(k: Key) {
     case 'clock': case 'cache': return '每秒处理 ' + change(frequency(s), frequency(next)) + ' 次'
     case 'parallel': return !n ? '基础算力产出 ×2' : '基础算力产出 +25%'
     case 'power': return '基础算力产出 +35%'
-    case 'efficient': return '每次处理的点数 ×8'
-    case 'compress': return '每次处理的点数 ×2'
+    case 'efficient': return '有限项处理量 ×8'
+    case 'compress': return '有限项处理量 ×2'
     case 'relay': return '每次点击再处理一轮'
     case 'autoBuy': return '用算力自动升级基础设备'
     case 'feedback': return '随着进度提高算力收入'
-    case 'batch': return '每次处理的点数 ×64'
-    case 'induction': return '一次清空全部剩余点数'
-    case 'fold': return '一次直接消除一整组'
-    case 'autoFold': return '每秒自动消除 1 组'
-    case 'width': return '每次 ' + change(foldWidth(s),foldWidth(next)) + ' 组'
+    case 'batch': return '有限项处理量 ×64'
+    case 'induction': return '一步消去有限项'
+    case 'fold': return '一步消去一个 ω'
+    case 'autoFold': return '每秒折叠 1 个 ω'
+    case 'width': return '每次 ' + change(foldWidth(s),foldWidth(next)) + ' ω'
     case 'frequency': return '每秒处理次数 +50%'
     case 'resonance': return '提高每级批量折叠的效果'
     case 'echo': return '赚过的洞察越多，速度越快'
@@ -49,10 +52,10 @@ function effect(k: Key) {
 function reason(k:Key) {
   const s=props.g
   if(k==='charger'&&s.b===2) return ''
-  if(k==='compress'&&s.levels.induction || k==='relay'&&s.levels.induction) return '已有一键清空'
+  if(k==='compress'&&s.levels.induction || k==='relay'&&s.levels.induction) return '已掌握归纳法'
   if(item(k).needs && !s.levels[item(k).needs!]) return '需要' + label(item(k).needs!)
-  if(item(k).after && lock(s,k)) return '完成 '+item(k).after+' 组解锁'
-  if(item(k).shop==='洞察'&&!cash.value&&s.b<95) return '完成第 1 组解锁'
+  if(item(k).after && lock(s,k)) return '消去 '+item(k).after+' 个 ω 解锁'
+  if(item(k).shop==='洞察'&&!cash.value&&s.b<95) return '消去首个 ω 解锁'
   return lock(s,k)
 }
 function ratio(k:Key) {
@@ -61,20 +64,16 @@ function ratio(k:Key) {
 }
 </script>
 <template>
-  <section class="upgrades">
+  <section class="upgrades" :class="{ full }">
     <div v-if="full" class="all-cash"><span><Zap :size="16"/>{{ short(Math.floor(g.cp)) }} 算力</span><span><Gem :size="15"/>{{ short(cash) }} 洞察</span></div>
     <div v-if="full" class="subtabs">
       <button v-for="k in groups" :key="k" :aria-pressed="tab===k" @click="tab=k">{{ k }}</button>
     </div>
-    <div v-else-if="g.b > SUMMIT" class="shop-head">
-      <span>升级</span>
-      <button @click="$emit('expand')">全部升级 <ChevronRight :size="15"/></button>
-    </div>
-    <button v-for="key in list" :key="key" class="upgrade" :data-upgrade="key" :aria-label="label(key)"
+    <button v-for="key in list" :title="label(key) + ' · ' + effect(key)" :key="key" class="upgrade" :data-upgrade="key" :aria-label="label(key)"
       :class="{ins:usesInsight(key),ready:affordable(g,key),done:done(key)}" :disabled="!affordable(g,key)"
       @click="$emit('buy',key)">
-      <span class="module-icon"><component :is="icon(key)" :size="21" /></span>
-      <span class="upgrade-text"><b>{{ label(key) }} <small v-if="g.levels[key]&& item(key).max>1">Lv.{{ g.levels[key] }}</small></b>
+      <span v-if="full" class="module-icon"><component :is="icon(key)" :size="21" /></span>
+      <span class="upgrade-text"><b>{{ label(key) }} <small v-if="full && g.levels[key] && item(key).max>1">Lv.{{ g.levels[key] }}</small></b>
         <span>{{ effect(key) }}</span></span>
       <span v-if="done(key)" class="done-text"><Check :size="15"/>满级</span>
       <span v-else-if="reason(key)" class="locked"><LockKeyhole :size="12"/>{{ reason(key) }}</span>

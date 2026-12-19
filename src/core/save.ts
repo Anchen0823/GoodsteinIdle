@@ -1,4 +1,4 @@
-import { initial, SWITCHES, SPEEDS, DURATION, BOOST_CYCLE, lessonNumber, type Game, type Entry } from './game.ts'
+import { initial, SWITCHES, SPEEDS, DURATION, BOOST_CYCLE, unlockMilestone, type Game, type Entry } from './game.ts'
 import { ENGINE, SECOND, SUMMIT, type Position } from './math.ts'
 import { balance, chargeCost, item, keys, starters } from './economy.ts'
 
@@ -21,7 +21,7 @@ function position(p: Position) {
 export function decode(raw: string): Game {
   check(raw.length <= LIMIT)
   const obj = JSON.parse(raw)
-  check(obj && [1, 2].includes(obj.version) && obj.levels && obj.auto && Array.isArray(obj.logs))
+  check(obj && [1, 2, 3].includes(obj.version) && obj.levels && obj.auto && Array.isArray(obj.logs))
   position(obj)
   // Keep the site key and every completed Goodstein step from the first release.
   // A running first-release save already had its free automatic calculation.
@@ -30,7 +30,6 @@ export function decode(raw: string): Game {
     obj.charge = obj.b < SUMMIT ? chargeCost(obj) * obj.carry : 0
     if (obj.b < SUMMIT) obj.carry = 0
     obj.boost = 0
-    obj.learned = lessonNumber(obj.b)
   }
   const g = initial()
   for (const k of ['b', 'folded', 'cp', 'lifetime', 'carry', 'charge', 'boost', 'reserve', 'elapsed', 'simulated', 'manual', 'purchases', 'flare', 'preview', 'savedAt'] as const) {
@@ -38,8 +37,6 @@ export function decode(raw: string): Game {
     g[k] = obj[k]
   }
   g.end = obj.end
-  check(Number.isInteger(obj.learned) && obj.learned >= 0 && obj.learned <= lessonNumber(g.b))
-  g.learned = obj.learned
   check(g.cp <= g.lifetime && g.carry < 1 && g.flare <= DURATION && g.savedAt <= 8.64e15)
   check(g.b < SUMMIT ? g.charge < chargeCost(g) : g.charge === 0)
   check(g.boost <= BOOST_CYCLE && (g.b > SUMMIT || !g.boost))
@@ -54,6 +51,8 @@ export function decode(raw: string): Game {
     check(typeof obj.auto[k] === 'boolean')
     g.auto[k] = obj.auto[k]
   }
+  // In v1 and v2 the default required a confirmation at the last ω.
+  if (obj.version < 3) g.auto.finish = true
   for (const k of keys) {
     const level = obj.levels[k]
     const def = item(k)
@@ -73,6 +72,7 @@ export function decode(raw: string): Game {
     const { b, folded, end, at, reason } = l
     return { b, folded, end, at, reason }
   })
+  unlockMilestone(g)
   return g
 }
 
