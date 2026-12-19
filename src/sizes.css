@@ -4,8 +4,13 @@
 @media (min-aspect-ratio:2/1) {
   .game,.game::before { background-size:100% 100% }
 }
+/* Budget enough height for the three visible upgrades and the footer. */
+@media (min-width:711px) and (min-height:801px) and (max-height:990px) {
+  .game {--ring:min(46vw,calc(76svh - 297px),444px)}
+  main {padding:8px 0;gap:20px}
+}
 @media (max-height:800px) {
-  .game {--ring:clamp(226px,40svh,318px)}
+  .game {--ring:min(40svh,max(205px,calc(100svh - 430px)),318px)}
   .topbar {min-height:60px}
   main {gap:14px;padding:8px 0}
   .phase {margin-bottom:3px}
@@ -80,6 +85,21 @@
   .balances button {min-height:34px}
   .dashboard .upgrade {min-height:41px;padding-block:6px}
   footer {min-height:40px}
+}
+@media (max-width:710px) and (max-height:650px) {
+  .game {--ring:min(65vw,31svh,max(145px,calc(100svh - 416px)))}
+  .topbar {min-height:42px}
+  main {padding:0;gap:5px}
+  .control {margin-top:1px}
+  .primary,.boost {min-height:40px}
+  .under {margin-top:3px}
+  .reading {min-height:33px}
+  .dashboard {padding:2px 8px 6px}
+  .balances:has(.insight) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 3px}
+  .balances:has(.insight) .tools {grid-area:1 / 2 / 3 / 3;width:auto;margin:0}
+  .balances:has(.insight) .insight {margin-left:0}
+  .balances:has(.insight)>button {min-height:26px}
+  footer,footer button {min-height:36px}
 }
 @media (max-width:375px) {
   .wordmark {font-size:20px}
