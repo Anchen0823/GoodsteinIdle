@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ArrowRight, BookOpen, Orbit, ChevronsUp, Check, ChevronRight, CircleHelp, Clock3, FastForward, Gem, History, Pause, Play, RotateCcw, Save, Settings, SlidersHorizontal, Telescope, Trophy, Zap } from '@lucide/vue'
 import { autoFactor, boostTime, BOOST_CYCLE, DURATION, running, secondsToLastOmega } from './core/game.ts'
-import { affordable, balance, chargeCost, keys, nextPower, production, velocity } from './core/economy.ts'
+import { affordable, balance, chargeCost, keys, nextPower, production, velocity, type Amount, type Department } from './core/economy.ts'
 import { clock, decreasing, short, timeText } from './core/format.ts'
 import { digits, ENGINE, group, ordinal, readout, resolved, SECOND, SUMMIT } from './core/math.ts'
 import { useSession } from './ui/session.ts'
@@ -21,6 +21,12 @@ const tabs = [
 ] as const
 const available = computed(() => keys.filter(k => k !== 'analysis' && affordable(g,k)).length)
 const main = ref<HTMLElement>()
+const shopAmount = ref<Amount>(1)
+const shopTab = ref<Department|null>(null)
+watch(() => g.b < SUMMIT ? 0 : g.b < ENGINE ? 1 : 2, () => {
+  shopTab.value = null
+  shopAmount.value = 1
+})
 const warm = computed(() => g.b < SUMMIT)
 const mid = computed(() => state.value === 'descent')
 const engine = computed(() => state.value === 'engine')
@@ -99,8 +105,9 @@ function changePage(id: Panel|null, e: MouseEvent){
   e.preventDefault()
   open(id)
 }
+const canAct = computed(() => !panel.value || panel.value === 'shop' || panel.value === 'auto')
 function push(){
-  if((panel.value && panel.value!=='shop') || !normal.value) return
+  if(!canAct.value || !normal.value) return
   const gain=actionGain(g)
   click()
   if(!panel.value && g.motion && gain && normal.value && gain.length < 12){
@@ -110,7 +117,7 @@ function push(){
   }
 }
 function begin(){
-  if(!normal.value || (panel.value && panel.value!=='shop') || holdTimer)return
+  if(!normal.value || !canAct.value || holdTimer)return
   didRepeat=false
   holdTimer=window.setTimeout(()=>{
     didRepeat=true
@@ -128,7 +135,7 @@ function keydown(e:KeyboardEvent){
     open(['import','reset'].includes(panel.value) ? 'saved' : null)
     return
   }
-  if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||(panel.value && panel.value!=='shop')||!normal.value)return
+  if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||!canAct.value||!normal.value)return
   if(e.target instanceof HTMLElement && e.target.matches('input, select, a, button:focus-visible'))return
   e.preventDefault()
   if(!e.repeat){push();begin()}
@@ -239,7 +246,7 @@ onUnmounted(()=>{
           <button v-if="won" class="return-link" @click="open(null)">第一章已完成 <ArrowRight :size="16"/></button>
           <button v-else-if="movie" class="return-link" @click="open(null)">观看归零 <ArrowRight :size="16"/></button>
           <template v-else-if="panel === 'shop' || panel === 'auto'">
-            <button class="page-action" @pointerdown="panel==='shop' ? begin() : undefined" @click="panel==='shop' ? tap($event) : click()" @contextmenu.prevent>
+            <button class="page-action" @pointerdown="begin" @click="tap" @contextmenu.prevent>
               {{ actionName(g) }} {{ actionGain(g) }}
             </button>
             <button v-if="mid || engine" class="page-action" :disabled="g.boost>0 || !automatic" @click="boost">
@@ -257,23 +264,24 @@ onUnmounted(()=>{
             <div v-else><span>充能进度</span><b>{{ g.b-2 }} / 21</b><em>步</em></div>
           </div>
         </template>
-        <UpgradePanel v-if="panel==='shop'" full :g="g" :income="income" @buy="purchase" @batch="purchasePage" @save="save()"/>
-      <template v-if="panel==='stats'">
-        <div class="slab lesson">
-          <h3>当前序数　<Formula :text="ordinal(g)"/></h3>
-          <p v-if="won">序数和自然数一起抵达了零。</p>
-          <p v-else-if="engine">每秒折叠 {{ automatic ? short(speed) : 0 }} 个 ω。内圈按数量级增长，外圈表示实际完成比例 {{ (fraction*100).toFixed(3) }}%。时间按当前速度估算。</p>
-          <p v-else>把表示进制的数都换成同一个符号 ω。这样，换底不会再让它变大，每次减一却都会让它变小。</p>
-        </div>
-        <div class="lesson">
-          <h3>数字在涨，为什么离零更近？</h3>
-          <p>第 21 步之后，进制从 23 变为 24。</p>
-          <div class="comparison"><span>自然数</span><Formula text="1,058 → 1,151"/><span>序数</span><Formula text="ω²·2 → ω² + ω·23 + 23"/></div>
-          <p>从左往右比。ω² 的系数从 2 降到 1，后面再多的 ω 也补不回这一个 ω²。</p>
-          <p>ω 读作欧米伽，比任何有限自然数都大。先减末尾的整数，减完再向左借位。序数不能一直严格下降，所以终会归零。</p>
-        </div>
-        <div class="actions"><button class="secondary" @click="open('manual')">逐步试算</button><button class="secondary" @click="open('log')">演算记录</button></div>
-      </template>
+        <UpgradePanel v-if="panel==='shop'" full :g="g" :income="income"
+          v-model:amount="shopAmount" v-model:choice="shopTab" @buy="purchase" @batch="purchasePage" @save="save()"/>
+        <template v-if="panel==='stats'">
+          <div class="slab lesson">
+            <h3>当前序数　<Formula :text="ordinal(g)"/></h3>
+            <p v-if="won">序数和自然数一起抵达了零。</p>
+            <p v-else-if="engine">每秒折叠 {{ automatic ? short(speed) : 0 }} 个 ω。内圈按数量级增长，外圈表示实际完成比例 {{ (fraction*100).toFixed(3) }}%。时间按当前速度估算。</p>
+            <p v-else>把表示进制的数都换成同一个符号 ω。这样，换底不会再让它变大，每次减一却都会让它变小。</p>
+          </div>
+          <div class="lesson">
+            <h3>数字在涨，为什么离零更近？</h3>
+            <p>第 21 步之后，进制从 23 变为 24。</p>
+            <div class="comparison"><span>自然数</span><Formula text="1,058 → 1,151"/><span>序数</span><Formula text="ω²·2 → ω² + ω·23 + 23"/></div>
+            <p>从左往右比。ω² 的系数从 2 降到 1，后面再多的 ω 也补不回这一个 ω²。</p>
+            <p>ω 读作欧米伽，比任何有限自然数都大。先减末尾的整数，减完再向左借位。序数不能一直严格下降，所以终会归零。</p>
+          </div>
+          <div class="actions"><button class="secondary" @click="open('manual')">逐步试算</button><button class="secondary" @click="open('log')">演算记录</button></div>
+        </template>
       </GamePage>
     </main>
     <footer v-if="panel!=='other'">

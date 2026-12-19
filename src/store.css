@@ -89,3 +89,9 @@
   .segments button {min-width:40px}
   .buy-all {min-width:72px}
 }
+.archived .upgrade {min-height:70px}
+.archived .upgrade .done-text {justify-content:flex-end;color:var(--muted)}
+.archived .upgrade .done-text svg {order:-1}
+@media(max-width:540px) {
+  .archived .upgrade .done-text {width:auto;white-space:nowrap;font-size:12px}
+}

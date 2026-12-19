@@ -66,7 +66,7 @@ function preview(delta: number) {
           <Check v-if="lit[i]" :size="13"/><LockKeyhole v-else :size="12"/>
         </button>
       </div>
-      <div class="page" ref="details" :key="selection">
+      <div class="theorem-panel" ref="details" :key="selection">
         <div class="page-meta"><span>定理 {{ String(selection + 1).padStart(2,'0') }}</span><span>{{ lit[selection] ? '已习得' : '待解锁' }}</span></div>
         <h3 class="song">{{ current.name }}</h3>
         <div class="theorem"><Formula :text="current.formula"/></div>
