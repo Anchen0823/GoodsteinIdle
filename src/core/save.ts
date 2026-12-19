@@ -1,6 +1,6 @@
 import { initial, SWITCHES, SPEEDS, DURATION, BOOST_CYCLE, unlockMilestone, type Game, type Entry } from './game.ts'
 import { ENGINE, SECOND, SUMMIT, type Position } from './math.ts'
-import { balance, chargeCost, item, keys, starters } from './economy.ts'
+import { balance, chargeCost, focuses, item, keys, starters } from './economy.ts'
 
 export const STORAGE = 'goodstein-idle:chapter1:v1'
 export const BACKUP = STORAGE + ':backup'
@@ -44,6 +44,10 @@ export function decode(raw: string): Game {
   check(Number.isInteger(g.preview) && g.preview <= 10 && (!g.preview || g.end === 'zero'))
   check(g.end === 'zero' || g.end === 'fading' || g.flare === 0)
   check(typeof obj.sound === 'boolean' && typeof obj.motion === 'boolean' && SPEEDS.includes(obj.speed))
+  check(obj.autoInsight === undefined || typeof obj.autoInsight === 'boolean')
+  g.autoInsight = obj.autoInsight ?? false
+  check(obj.focus === undefined || (typeof obj.focus === 'string' && Object.hasOwn(focuses, obj.focus)))
+  g.focus = obj.focus ?? 'balanced'
   g.motion = obj.motion
   g.sound = obj.sound
   g.speed = obj.speed

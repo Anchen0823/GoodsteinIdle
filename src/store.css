@@ -1,0 +1,91 @@
+/* Fixed row positions let a player follow one device as its price changes. */
+.target-line {min-height:46px;gap:12px;color:#c5d5ed;font-size:13px;line-height:1.5}
+.target-line svg {color:var(--gold)}
+.target-track {position:relative;flex:1;height:2px;background:#bdcff32e}
+.target-track i {position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#987644,#ffe0a6);box-shadow:0 0 7px #fcd78b77;transition:width .2s linear}
+.target-track i::after {content:'';position:absolute;right:-3px;top:-2px;background:#f6d295;width:6px;height:6px;transform:rotate(45deg)}
+.store-tools,.engine-tuning {gap:20px;justify-content:space-between;min-height:62px;margin-bottom:5px;flex-wrap:wrap}
+.engine-tuning {justify-content:flex-start;color:var(--muted);font-size:14px}
+.engine-tuning small {color:var(--paper);font-size:13px}
+.early-label,.departments button {font-size:17px;color:var(--gold);letter-spacing:.12em;font-family:var(--song)}
+.departments {gap:20px}
+.departments button {position:relative;color:var(--muted);padding:10px;min-height:43px}
+.departments button[aria-pressed=true],.departments button:hover {color:var(--gold)}
+.departments i {right:0}
+.bulk {gap:12px}
+.segments {border:1px solid var(--line);border-radius:5px;padding:3px;gap:2px;background:#020b2061}
+.segments button,.buy-all {font-size:13px;min-width:56px;min-height:32px;border-radius:3px;color:var(--muted);padding:4px 10px}
+.segments button[aria-pressed=true] {background:#bfcee923;color:var(--paper);box-shadow:inset 0 0 0 1px #dae2ec40}
+.segments button:hover {color:var(--paper)}
+.buy-all {min-height:40px;min-width:102px;border-radius:5px;border:1px solid #f6d59a84;color:var(--gold);background:#f6d59a12}
+.buy-all:disabled {background:transparent;color:var(--muted);opacity:.71;border-color:var(--line)}
+.buy-all:hover:enabled {background:var(--gold);color:#09162e}
+.upgrades.full {grid-auto-flow:row;gap:0;border-top:1px solid var(--line)}
+.full .upgrade {
+  --ink:var(--gold);min-height:82px;background:transparent;border:0;
+  border-bottom:1px solid var(--line);border-radius:0;padding:14px 6px;gap:20px
+}
+.full .ins {--ink:var(--violet)}
+.full .upgrade:active:enabled {transform:scale(.995)}
+.full .upgrade.ready:hover {background:linear-gradient(90deg,transparent,#d4c1960c,transparent)}
+.full .upgrade-text {display:grid;grid-template-columns:minmax(175px,.85fr) minmax(0,1.15fr) minmax(108px,.65fr);gap:12px;align-items:center;color:#cad7ed;font-size:14px}
+.full .upgrade-text b {display:flex;align-items:baseline;gap:10px;color:var(--paper);font-size:16px;letter-spacing:.04em}
+.full .upgrade-text small {font:13px system-ui;color:var(--muted);letter-spacing:0;white-space:nowrap}
+.full .upgrade-text .rank-note {font-size:12px;color:#e5c695}
+.full .upgrade .price,.full .done-text,.full .locked {display:flex;width:170px;min-height:46px;justify-content:center;max-width:none}
+.full .upgrade .price {
+  position:relative;overflow:hidden;border:1px solid #90aac256;border-radius:5px;
+  font-size:15px;gap:6px;background:#1329447a;letter-spacing:.025em
+}
+.full .upgrade.ready .price {background:color-mix(in srgb, var(--ink) 9%,#091729);border-color:color-mix(in srgb, var(--ink) 62%,transparent);color:var(--ink)}
+.full .upgrade.ready:hover .price {color:#0a1728;background:var(--ink)}
+.full .price i {height:2px;background:var(--ink);position:absolute;bottom:0;left:0;opacity:.68;transition:width .1s linear}
+.full .price:has(small) {padding-bottom:14px}
+.full .price small {position:absolute;bottom:3px;color:var(--muted);font-size:11px;line-height:1.4}
+.full .buy-count {font-size:12px;margin-right:4px}
+.full .done-text,.full .locked {color:var(--muted);font-size:13px}
+@media(max-width:940px) {
+  .full .upgrade {gap:12px;padding-inline:0}
+  .full .upgrade .price,.full .done-text,.full .locked {width:148px}
+  .full .upgrade-text {grid-template-columns:155px 1fr auto;gap:8px}
+}
+@media(max-width:755px) {
+  .target-line {min-height:38px;gap:8px;font-size:12px}
+  .target-line svg {width:15px}
+  .departments {gap:12px}
+  .departments button {padding-inline:6px;font-size:15px}
+  .segments button,.buy-all {min-width:45px;padding:5px 7px}
+  .bulk {gap:8px}
+  .buy-all {min-width:84px}
+  .store-tools,.engine-tuning {gap:6px 12px;margin:6px 0 12px;min-height:44px}
+  .full .upgrade {min-height:80px;gap:12px}
+  .full .upgrade-text {grid-template-columns:1fr;gap:4px;font-size:13px}
+  .full .upgrade-text b {font-size:15px}
+  .full .upgrade-text small {font-size:12px}
+  .full .upgrade .price,.full .done-text,.full .locked {width:128px;min-height:48px;font-size:14px;gap:4px}
+  .full .locked {font-size:12px}
+}
+@media(max-width:540px) {
+  .target-line {flex-wrap:wrap;gap:6px 5px;margin-block:6px 18px}
+  .target-track {order:1;flex-basis:100%}
+  .target-line span:last-child:not(.target-track) {margin-left:auto}
+  .departments {width:100%;gap:24px;margin:0 0 4px}
+  .store-tools:has(.departments) .bulk {width:100%;justify-content:space-between}
+  .full .module-icon {width:23px}
+  .full .upgrade .price,.full .done-text,.full .locked {width:110px;font-size:13px;gap:3px}
+  .full .upgrade .locked {font-size:12px}
+  .full .buy-count {margin-right:1px;font-size:11px}
+  .full .price:has(.buy-count) svg {display:none}
+  .full .upgrade-text {font-size:12px}
+  .full .upgrade-text b {gap:7px}
+  .full .upgrade {gap:10px}
+}
+@media(max-width:390px) {
+  .full .module-icon {display:none}
+  .full .upgrade .price,.full .done-text,.full .locked {width:99px}
+  .full .price svg:last-child {display:none}
+  .full .upgrade {gap:6px}
+  .full .price:has(.buy-count) {font-size:12px}
+  .segments button {min-width:40px}
+  .buy-all {min-width:72px}
+}

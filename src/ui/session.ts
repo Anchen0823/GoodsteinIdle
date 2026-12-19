@@ -1,12 +1,13 @@
 import { computed, onMounted, onUnmounted, reactive, ref, toRaw, watch } from 'vue'
-import { act, advance, buy, initial, startBoost, TICK_MS, type Game } from '../core/game.ts'
+import { act, advance, buyMany, buyPage, initial, startBoost, TICK_MS, type Game } from '../core/game.ts'
 import { BACKUP, decode, encode, STORAGE } from '../core/save.ts'
-import { item, type Key } from '../core/economy.ts'
+import { item, POWER_GAIN, powerRank, ranks, type Amount, type Department, type Key } from '../core/economy.ts'
 import { foldStats, stage } from '../core/math.ts'
 import { play } from './sound.ts'
 import { discoveryText } from './guide.ts'
 import { timeText } from '../core/format.ts'
 import { label, type Panel } from './content.ts'
+import { pageFor, pathFor } from './navigation.ts'
 
 export function useSession() {
   const model = initial()
@@ -109,6 +110,27 @@ export function useSession() {
   }
   restore()
 
+  // Hash addresses work on GitHub Pages, from an offline cache, and with
+  // browser Back. Confirmations never perform an action on navigation.
+  function syncRoute() {
+    if (secondary.value) return
+    const hash = window.location?.hash || ''
+    const next = pageFor(hash, g, !!pending)
+    if (next !== 'import') pending = null
+    if (hash && hash !== pathFor(next)) window.history.replaceState(null, '', pathFor(next))
+    panel.value = next
+  }
+  function open(id: Panel | null, replace = false) {
+    if (secondary.value || id === 'other') return
+    const path = pathFor(id)
+    if (path !== window.location.hash) {
+      if (replace) window.history.replaceState(null, '', path)
+      else window.history.pushState(null, '', path)
+    }
+    syncRoute()
+  }
+  syncRoute()
+
   function tick() {
     if (secondary.value || document.hidden) return
     const now = Date.now()
@@ -144,14 +166,14 @@ export function useSession() {
   }
   function takeOver() {
     secondary.value = false
-    panel.value = null
     restore()
+    open(null, true)
     save()
   }
   function click() {
     if (secondary.value) return
     if (g.end === 'zero') {
-      panel.value = 'next'
+      open('next')
       return
     }
     const before = state.value
@@ -165,12 +187,22 @@ export function useSession() {
     }
   }
 
-  function purchase(k: Key) {
+  function purchase(k: Key, amount: Amount = 1) {
     if (secondary.value) return
     tick()
-    if (buy(g, k)) {
+    if (buyMany(g, k, amount)) {
       if (g.sound) play('buy')
       notify(label(k) + (item(k).max > 1 ? ' · Lv.' + g.levels[k] : ' 已解锁'))
+      save()
+    }
+  }
+  function purchasePage(tab: Department) {
+    if (secondary.value) return
+    tick()
+    const count = buyPage(g, tab)
+    if (count) {
+      if (g.sound) play('buy')
+      notify(tab + ' · 已购 ' + count + ' 级')
       save()
     }
   }
@@ -193,7 +225,7 @@ export function useSession() {
   function requestImport(data: string) {
     try {
       pending = decode(data)
-      panel.value = 'import'
+      open('import')
     } catch {
       notify('无法识别这个存档，当前进度已保留。')
     }
@@ -207,7 +239,7 @@ export function useSession() {
     pending = null
     untrusted = false
     last = Date.now()
-    panel.value = null
+    open(null, true)
     save(true)
     notify(reset ? '已回到第一步。' : '已载入存档。')
   }
@@ -215,7 +247,7 @@ export function useSession() {
     try { requestImport(localStorage.getItem(BACKUP) || '') } catch { notify('此浏览器未开放本地存储。') }
   }
 
-  watch(state, (now, was) => {
+  watch(state, now => {
     resetSample()
     if (secondary.value) return
     if (['summit','second','tail','engine','one','zero'].includes(now)) {
@@ -223,18 +255,34 @@ export function useSession() {
       if (g.sound) play(now === 'zero' ? 'finish' : 'event')
       save()
     }
-    if (now === 'zero' && was === 'fading' && panel.value === 'shop') panel.value = null
+    if (now === 'zero') notify('第一章已完成 · 前往星盘查看', 6000)
   })
   watch(() => discoveryText(g.b), text => {
     if (!text || g.end === 'zero') return
     notify(text, 4800)
     if (g.sound) play('event')
   })
+  watch(() => powerRank(g.folded), (rank, was) => {
+    if (rank > was && state.value === 'engine' && !secondary.value) {
+      notify('引擎增幅 · 第 ' + rank + ' 阶  ×' + (POWER_GAIN ** rank).toFixed(2))
+    }
+  })
+  for (const k of Object.keys(ranks) as Key[]) {
+    const rank = ranks[k]!
+    watch(() => Math.floor(g.levels[k] / rank.every), (step, was) => {
+      if (step <= was || g.end !== 'open' || secondary.value) return
+      notify(k === 'width' && step === 1
+        ? '折叠宽度额外翻倍 · 升级页已开放引擎调节'
+        : label(k) + '达到 ' + step * rank.every + ' 级 · 额外 ×' + rank.factor)
+      if (g.sound) play('event')
+    })
+  }
   onMounted(() => {
     timer = window.setInterval(tick, TICK_MS)
     document.addEventListener('visibilitychange', visibility)
     window.addEventListener('pagehide', onPageHide)
     window.addEventListener('storage', onStorage)
+    window.addEventListener('hashchange', syncRoute)
   })
   onUnmounted(() => {
     window.clearInterval(timer)
@@ -242,6 +290,7 @@ export function useSession() {
     document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('pagehide', onPageHide)
     window.removeEventListener('storage', onStorage)
+    window.removeEventListener('hashchange', syncRoute)
   })
-  return { g, panel, state, message, local, recent, pulse, notify, save, click, purchase, boost, takeOver, exportSave, requestImport, confirmReset, restoreBackup }
+  return { g, panel, state, message, local, recent, pulse, notify, save, open, click, purchase, purchasePage, boost, takeOver, exportSave, requestImport, confirmReset, restoreBackup }
 }

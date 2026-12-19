@@ -1,7 +1,7 @@
 import { digits, earned, ENGINE, origin, SECOND, stage, SUMMIT, type Position } from './math.ts'
 import {
   affordable, capacity, chargeCost, clickPower, emptyLevels, foldRate, foldWidth, frequency,
-  item, keys, passivePower, price, production, usesInsight, type Key, type Wallet,
+  item, keys, passivePower, powerRank, price, production, quote, stock, usesInsight, type Amount, type Department, type Key, type Wallet,
 } from './economy.ts'
 
 export const SWITCHES = ['run', 'compress', 'buy', 'fold', 'research', 'finish'] as const
@@ -16,6 +16,7 @@ export const BOOST_POWER = 3
 export type Entry = Position & { at: number; reason: string }
 export interface Game extends Wallet {
   version: 3
+  autoInsight: boolean
   auto: Record<Switch, boolean>
   carry: number
   charge: number
@@ -37,7 +38,7 @@ export interface Game extends Wallet {
 export function initial(): Game {
   return {
     ...origin(), version: 3, levels: emptyLevels(), cp: 0, lifetime: 0,
-    auto: { run: true, compress: true, buy: true, fold: true, research: true, finish: true },
+    autoInsight: false, focus: 'balanced', auto: { run: true, compress: true, buy: true, fold: true, research: true, finish: true },
     carry: 0, charge: 0, boost: 0, reserve: 0, speed: 1, elapsed: 0, simulated: 0, manual: 0, purchases: 0,
     flare: 0, sound: false, motion: true, preview: 0, logs: [], savedAt: Date.now(),
   }
@@ -64,14 +65,16 @@ export function buy(s: Game, key: Key) {
   return true
 }
 
-const baseKeys: Key[] = ['compress', 'clock', 'parallel', 'cache', 'power']
-const engineKeys = keys.filter(k => item(k).shop === '引擎' && k !== 'autoResearch')
-export function autoPurchase(s: Game) {
-  if (s.end !== 'open' || !s.auto.run) return
-  const active = s.b >= ENGINE
-    ? (s.levels.autoResearch && s.auto.research ? engineKeys : [])
-    : (s.levels.autoBuy && s.auto.buy ? baseKeys : [])
-  if (!active.length) return
+export function buyMany(s: Game, key: Key, amount: Amount) {
+  const { count } = quote(s, key, amount)
+  for (let i = 0; i < count; i++) buy(s, key)
+  return count
+}
+
+// Resolve prerequisites after each purchase. The caller owns the list:
+// a manual buy-all must never cross into a different department.
+function buyCheapest(s: Game, active: Key[]) {
+  const before = s.purchases
   for (;;) {
     let best: Key | null = null
     for (const k of active) {
@@ -79,6 +82,21 @@ export function autoPurchase(s: Game) {
     }
     if (!best || !buy(s, best)) break
   }
+  return s.purchases - before
+}
+export function buyPage(s: Game, tab: Department) {
+  return buyCheapest(s, stock(tab))
+}
+const baseKeys: Key[] = ['compress', 'clock', 'parallel', 'cache', 'power']
+const engineKeys = keys.filter(k => item(k).shop === '引擎' && k !== 'autoResearch')
+const techKeys = stock('洞察')
+export function autoPurchase(s: Game) {
+  if (s.end !== 'open' || !s.auto.run) return
+  if (s.b < SECOND && s.levels.autoBuy) {
+    if (s.autoInsight) buyCheapest(s, techKeys)
+    if (s.auto.buy) buyCheapest(s, baseKeys)
+  }
+  if (s.b === ENGINE && s.auto.research && s.levels.autoResearch) buyCheapest(s, engineKeys)
 }
 
 /** Both live play and restored saves enter a new phase without a confirmation.
@@ -135,7 +153,7 @@ function fold(s: Game, cycles: number) {
     s.carry = 0
     record(s, '最后一个 ω')
   } else if (previous === 0 || Math.floor(Math.log2(previous)) < Math.floor(Math.log2(s.folded))) {
-    record(s, '指数折叠')
+    record(s, powerRank(s.folded) > powerRank(previous) ? '引擎增幅 · 第 ' + powerRank(s.folded) + ' 阶' : '指数折叠')
   }
 }
 
