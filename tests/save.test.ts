@@ -8,7 +8,6 @@ import { ENGINE, SECOND } from '../src/core/math.ts'
 test('save after a compressed jump round trips without losing subsecond progress', () => {
   const s = initial()
   s.b=24
-  s.learned=1
   Object.assign(s.levels,{analysis:1,compress:2})
   act(s)
   advance(s,2.95)
@@ -24,7 +23,7 @@ test('malformed and unreachable saves are rejected', () => {
   for (const raw of ['', '1', '{}', 'nonsense', ' '.repeat(200001),
     JSON.stringify({ ...s, b: -1 }),
     JSON.stringify({ ...s, b: 2.1 }),
-    JSON.stringify({ ...s, version: 3 }),
+    JSON.stringify({ ...s, version: 4 }),
     JSON.stringify({ ...s, b: ENGINE, folded: SECOND }),
     JSON.stringify({ ...s, end: 'zero' }),
     JSON.stringify({ ...s, logs: [{ b: 'ab', reason: 38 }] }),
@@ -61,7 +60,27 @@ test('v1 saves retain the current number, old automatic progress and all resourc
   for(const k of ['tap','charger','amplifier']) delete old.levels[k]
   for(const k of ['charge','boost','learned']) delete old[k]
   const restored = decode(JSON.stringify(old))
-  assert.deepEqual([restored.b, restored.levels.charger, restored.charge, restored.cp, restored.learned],[13,1,33,10,1])
+  assert.deepEqual([restored.b, restored.levels.charger, restored.charge, restored.cp],[13,1,33,10])
   advance(restored,33)
   assert.equal(restored.b,14)
+})
+
+test('v2 saves at former tutorial stops resume, with current pause choices respected', () => {
+  for (const b of [11,23,95,767,196607,50331647,SECOND,SECOND+1,ENGINE]) {
+    const old = { ...initial(), version: 2, b, learned: 0 }
+    old.levels.charger=1
+    old.auto.finish=false
+    if (b>23) old.levels.analysis=1
+    if (b>SECOND) Object.assign(old.levels,{induction:1,fold:1,autoFold:1})
+    const g=decode(JSON.stringify(old))
+    assert.ok(g.auto.finish)
+    if (b>=23) assert.equal(g.levels.analysis,1)
+    advance(g, 100, true)
+    assert.ok(g.b>b || g.folded>0)
+    assert.equal(g.reserve,0)
+  }
+  const held=initial()
+  held.auto.finish=false
+  held.auto.run=false
+  assert.deepEqual(decode(encode(held)).auto,held.auto)
 })

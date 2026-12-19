@@ -2,13 +2,13 @@ body.overlay-open { overflow: hidden; }
 .body-text + .body-text { margin-top: 10px; }
 .overlay {
   color: #e3ecfb;
-  border: 1px solid #3a414d;
+  border: 1px solid #48516a;
   border-radius: 15px;
   width: min(480px, 92vw);
   max-width: none;
   max-height: 88svh;
   padding: 0;
-  background: #171b22;
+  background: #0b172e;
   box-shadow: 0 32px 100px #000b, inset 0 1px #ecdbaf29;
   overflow: hidden;
 }
@@ -27,7 +27,7 @@ body.overlay-open { overflow: hidden; }
 .sheet-body h3 { color: var(--gold); font-size: 16px; font-weight: 500; line-height: 1.6; letter-spacing: .045em; }
 .sheet-body .subhead { margin: 24px 0 5px; }
 .body-text, .slab p, .option small, .smallprint { font-size: 14px; line-height: 1.9; color: #c1cfe6; }
-.slab { padding: 17px 20px; background: #212630; border: 1px solid #a5caff30; border-radius: 10px; margin: 0 0 14px; }
+.slab { padding: 17px 20px; background: #111f39; border: 1px solid #a5caff30; border-radius: 10px; margin: 0 0 14px; }
 .slab p { font-size: 13.5px; margin: 6px 0 0; }
 .option { display: flex; align-items: center; text-align: left; gap: 14px; width: 100%; justify-content: space-between; font-size: 15px; letter-spacing: .025em; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .option:disabled { opacity: .62; }
@@ -39,7 +39,7 @@ body.overlay-open { overflow: hidden; }
 [aria-checked=true] .toggle { border-color: #e4c489; background-color: #e4c489; }
 [aria-checked=true] .toggle::before { background: #17223a; transform: translateX(16px); }
 .speed, .actions { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 14px; }
-.speed button, .confirm, .secondary { min-height: 42px; padding: 9px 15px; font-size: 14px; border-radius: 6px; background-color: #262d36; border: 1px solid var(--line); flex: 1; }
+.speed button, .confirm, .secondary { min-height: 42px; padding: 9px 15px; font-size: 14px; border-radius: 6px; background-color: #172849; border: 1px solid var(--line); flex: 1; }
 .speed button[aria-pressed=true], .confirm { background:var(--accent); color: #132036; border-color: #f6ddac; }
 .confirm:not(:disabled):hover { color: #071328; filter: brightness(1.1); }
 .speed button:disabled { opacity: .48; }
@@ -49,7 +49,7 @@ body.overlay-open { overflow: hidden; }
 .exact dl { grid-template-columns: auto 1fr; }
 .exact dt, .log-grid small, .log-row small { color: var(--muted); font-size: 13px; }
 .exact dd { margin: 0; font-size: 18px; text-align: right; }
-.sample { background: linear-gradient(115deg,#705c382b,#212630); border-color: #5cbda855; }
+.sample { background: linear-gradient(115deg,#705c382b,#111f39); border-color: #d9bc8055; }
 .sample dl { align-items: baseline; margin-top: 10px; }
 .sample dd { color: var(--accent); font-size: 15px; }
 .sample .formula { font-size: 17px; }
@@ -76,10 +76,16 @@ body.overlay-open { overflow: hidden; }
 }
 
 
-.search { display:block; width:100%; background:#101318; border:1px solid #38404c; padding:12px; margin:20px 0; border-radius:9px; color:#f2f4f6; font-size:16px }
+.search { display:block; width:100%; background:#061329; border:1px solid #38404c; padding:12px; margin:20px 0; border-radius:9px; color:#f2f4f6; font-size:16px }
 .book section { margin:16px 0 }
 .book .term-example { color:var(--muted); font-size:13px }
 .shop .upgrade { width:100% }
 .sheet-body { min-height:0 }
 .sheet .option small { text-wrap:pretty }
 .overlay .subtabs { margin-bottom:6px }
+.lesson p {font-size:14px;line-height:1.85;color:var(--pale);margin-top:8px}
+.lesson h3 .formula {font-size:19px;white-space:normal}
+.comparison {display:grid;grid-template-columns:auto 1fr;gap:10px 15px;align-items:center;margin:16px 0;font-size:13px;color:var(--muted)}
+.comparison .formula {font-size:19px;color:var(--paper)}
+.comparison .formula:last-child {color:var(--gold)}
+@media(max-width:390px) {.comparison .formula {font-size:16px}}

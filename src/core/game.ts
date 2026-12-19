@@ -1,4 +1,4 @@
-import { digits, earned, ENGINE, origin, resolved, SECOND, stage, SUMMIT, type Position } from './math.ts'
+import { digits, earned, ENGINE, origin, SECOND, stage, SUMMIT, type Position } from './math.ts'
 import {
   affordable, capacity, chargeCost, clickPower, emptyLevels, foldRate, foldWidth, frequency,
   item, keys, passivePower, price, production, usesInsight, type Key, type Wallet,
@@ -15,12 +15,11 @@ export const BOOST_CYCLE = 90
 export const BOOST_POWER = 3
 export type Entry = Position & { at: number; reason: string }
 export interface Game extends Wallet {
-  version: 2
+  version: 3
   auto: Record<Switch, boolean>
   carry: number
   charge: number
   boost: number
-  learned: number
   reserve: number
   speed: Speed
   elapsed: number
@@ -37,9 +36,9 @@ export interface Game extends Wallet {
 
 export function initial(): Game {
   return {
-    ...origin(), version: 2, levels: emptyLevels(), cp: 0, lifetime: 0,
-    auto: { run: true, compress: true, buy: true, fold: true, research: true, finish: false },
-    carry: 0, charge: 0, boost: 0, learned: 0, reserve: 0, speed: 1, elapsed: 0, simulated: 0, manual: 0, purchases: 0,
+    ...origin(), version: 3, levels: emptyLevels(), cp: 0, lifetime: 0,
+    auto: { run: true, compress: true, buy: true, fold: true, research: true, finish: true },
+    carry: 0, charge: 0, boost: 0, reserve: 0, speed: 1, elapsed: 0, simulated: 0, manual: 0, purchases: 0,
     flare: 0, sound: false, motion: true, preview: 0, logs: [], savedAt: Date.now(),
   }
 }
@@ -82,15 +81,19 @@ export function autoPurchase(s: Game) {
   }
 }
 
-/** The next manual action at a discovery always remains reachable. */
-export function studyNeeded(s: Game): Key | null {
-  if (s.b === SUMMIT && !s.levels.analysis) return 'analysis'
-  if (s.b === SECOND) {
-    if (!s.levels.induction) return 'induction'
-    if (!s.levels.fold) return 'fold'
-    if (!s.levels.autoFold) return 'autoFold'
+/** Both live play and restored saves enter a new phase without a confirmation.
+ * The view is a reward. At the second ω² the first 23 folds guarantee 322
+ * insight, enough for all seven technologies even in the worst purchase order. */
+export function unlockMilestone(s: Game) {
+  if (s.b === SUMMIT && !s.levels.analysis) {
+    s.levels.analysis = 1
+    record(s, '解锁序数视角')
   }
-  return null
+  if (s.b === SECOND) {
+    for (const k of ['induction', 'fold', 'autoFold'] as const) {
+      if (!s.levels[k]) buy(s, k)
+    }
+  }
 }
 
 export function collapse(s: Game) {
@@ -110,6 +113,7 @@ function reach(s: Game, b: number, note?: string) {
   else if (b === ENGINE) record(s, '指数引擎启动')
   else if (reward > 0) record(s, '消去 ω · 洞察 +' + reward)
   else if (note) record(s, note)
+  unlockMilestone(s)
 }
 
 function charge(s: Game, energy: number, manual: boolean) {
@@ -148,35 +152,9 @@ function borrowLast(s: Game) {
   record(s, '无限已经耗尽')
 }
 
-/** These boundaries are also stops for offline runs and held buttons.
- * Progress remains at the discovery until the player chooses to continue. */
-export function lessonNumber(b: number) {
-  const n = resolved(b)
-  return n >= 20 ? 5 : n >= 12 ? 4 : n >= 4 ? 3 : n >= 1 ? 2 : b >= 11 ? 1 : 0
-}
-export function discovery(s: Game) {
-  if (s.b >= SECOND || s.b === SUMMIT || s.b < 11) return 0
-  const num = lessonNumber(s.b)
-  return num > s.learned ? num : 0
-}
-export function acknowledge(s: Game) {
-  const num = discovery(s)
-  if (!num) return false
-  s.learned = num
-  return true
-}
-
+/** Milestones only change the hints. No input or time is consumed by a hint. */
 export function act(s: Game): boolean {
-  if (discovery(s)) return false
-  const key = studyNeeded(s)
-  if (key) {
-    if (key === 'analysis' && !affordable(s, key)) {
-      gain(s, clickPower(s))
-      s.manual++
-      return true
-    }
-    return buy(s, key)
-  }
+  unlockMilestone(s)
   switch (stage(s)) {
     case 'origin':
     case 'walk':
@@ -220,12 +198,13 @@ export function act(s: Game): boolean {
 }
 
 export function running(s: Game) {
-  if (!s.auto.run || s.end === 'zero' || discovery(s)) return false
+  if (!s.auto.run || s.end === 'zero') return false
   switch (stage(s)) {
     case 'walk': return !!s.levels.charger
-    case 'descent':
-      if (digits(s.b).d) return true
-      return !s.levels.induction || (s.auto.fold && !!s.levels.autoFold)
+    case 'summit':
+    case 'second':
+    case 'tail': return true
+    case 'descent': return !!digits(s.b).d || !s.levels.autoFold || s.auto.fold
     case 'engine': return s.auto.fold && !!s.levels.autoFold
     case 'one':
     case 'finite': return s.auto.finish
@@ -257,7 +236,13 @@ export function secondsToLastOmega(s: Game) {
 
 /** One batch stops at the next meaningful coefficient boundary. */
 function batch(s: Game, cycles: number) {
-  if (s.b === ENGINE) {
+  if (s.b === SUMMIT) {
+    reach(s, SUMMIT + 1, '首次二阶借位')
+  } else if (s.b === SECOND) {
+    reach(s, SECOND + 1, '第二次二阶借位')
+  } else if (s.b > SECOND && s.b < ENGINE) {
+    reach(s, ENGINE)
+  } else if (s.b === ENGINE) {
     fold(s, cycles)
   } else if (digits(s.b).d) {
     finiteRun(s, cycles, false)
@@ -269,13 +254,13 @@ function batch(s: Game, cycles: number) {
 }
 
 function rate(s: Game) {
+  if (s.b === SUMMIT || (s.b >= SECOND && s.b < ENGINE)) return 1
   if (s.b >= ENGINE || (s.b > SUMMIT && s.levels.autoFold && !digits(s.b).d)) return foldRate(s)
   return frequency(s)
 }
 
 /** Real seconds and simulated seconds are deliberately separate.
- * Long absences are integrated in bounded chunks; at an unvisited discovery
- * the unused part becomes a reserve instead of a discarded time cap.
+ * Only an idle device or a user-disabled automation can bank time.
  */
 function simulate(s: Game, seconds: number, toBank: boolean) {
   // Count upward in milliseconds. Subtracting a small fraction of a second
@@ -300,8 +285,7 @@ function simulate(s: Game, seconds: number, toBank: boolean) {
     }
     if (!running(s)) {
       if (toBank) break
-      if (discovery(s)) break
-      if (s.b >= SUMMIT) gain(s, production(s) * left)
+      if (s.auto.run && s.b >= SUMMIT) gain(s, production(s) * left)
       spend(left)
       autoPurchase(s)
       left = 0
@@ -331,7 +315,7 @@ function simulate(s: Game, seconds: number, toBank: boolean) {
     let t = Math.min(left, tickLeft, boostTime(s) || Infinity)
     let toBoundary = 1
     if (s.b === ENGINE) toBoundary = Math.ceil((SECOND - 1 - s.folded) / foldWidth(s))
-    else if (digits(s.b).d) toBoundary = Math.max(1, Math.ceil(digits(s.b).d / (s.auto.compress ? capacity(s) : 1)))
+    else if (s.b < SECOND && digits(s.b).d) toBoundary = Math.max(1, Math.ceil(digits(s.b).d / (s.auto.compress ? capacity(s) : 1)))
     t = Math.min(t, (toBoundary - s.carry) / hz)
     gain(s, production(s) * t * factor)
     s.boost = Math.max(0, s.boost - t)
@@ -339,19 +323,18 @@ function simulate(s: Game, seconds: number, toBank: boolean) {
     tickLeft -= t
     s.carry += t * hz
     const cycles = Math.floor(s.carry + 1e-8)
-    const before = resolved(s.b)
     if (cycles) {
       s.carry = Math.max(0, s.carry - cycles)
       batch(s, cycles)
     }
     autoPurchase(s)
-    if (toBank && before !== resolved(s.b) && [1, 12, 20].includes(resolved(s.b))) break
   }
   return left > 1e-8 ? left : 0
 }
 
 export function advance(s: Game, dt: number, offline = false) {
   if (!Number.isFinite(dt) || dt <= 0 || s.b === 2 || s.end === 'zero') return
+  unlockMilestone(s)
   const remaining = simulate(s, dt, offline)
   s.elapsed += dt - (stage(s) === 'zero' ? remaining : 0)
   if (offline) {

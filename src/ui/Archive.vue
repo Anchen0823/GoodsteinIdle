@@ -8,7 +8,7 @@ import {
 import type { Game } from '../core/game.ts'
 import { exact, group, natural, ordinal, origin } from '../core/math.ts'
 import { badges, lessons, milestones, trial } from '../core/archive.ts'
-import type { Panel } from './content.ts'
+import { exampleBase, type Panel } from './content.ts'
 import Formula from './Formula.vue'
 
 const props = defineProps<{ id: Panel; g: Game }>()
@@ -24,7 +24,7 @@ function select(i: number) {
 const icons = [Star, Activity, Zap, Timer, Telescope, Layers, Binary, Gem, Orbit, Compass, Rocket, Infinity, Lightbulb, Crown, Atom, Flame, Sparkles, Boxes, Aperture, CircleDot]
 const won = computed(() => badges.map(b => b.open(props.g)))
 const journal = ref(false)
-const base = ref(2)
+const base = ref(exampleBase(props.g.b))
 const p0 = computed(() => ({ ...origin(), b: base.value }))
 const p1 = computed(() => ({ ...origin(), b: base.value + 1 }))
 const newBase = computed(() => {
@@ -137,24 +137,24 @@ function preview(delta: number) {
       </div>
     </section>
     <div class="book">
-      <details open>
+      <details :open="!g.levels.analysis">
         <summary>为什么 4 的下一步是 26？</summary>
         <p>把 4 写成遗传二进制 2²。每次把所有代表进制的 2 换成 3，包括指数里的 2，最后减去 1。于是第一步得到 3³ − 1 = 26。</p>
         <p>第二步先把 26 写成 2·3² + 2·3 + 2，再把 3 换成 4。这里的 2 比进制小，保持不变，所以得到 2·4² + 2·4 + 2 − 1 = 41。</p>
       </details>
       <details>
         <summary>我该先做什么？</summary>
-        <p>先点按或长按充能，攒到 8 点算力就能购买自动充能。跑完 21 圈，再花 15 点算力开启分层视角。</p>
-        <p>亮起的升级可以购买。花费算力不会扣除已充好的进度。新概念出现时会停下来等你。</p>
+        <p>先点按或长按充能，攒到 8 点算力就能购买自动充能。第 21 步会自动解锁序数视角。</p>
+        <p>亮起的升级可以购买。花费算力不会扣除已充好的进度。阅读时游戏会继续运转。</p>
       </details>
-      <details>
+      <details :open="!!g.levels.analysis">
         <summary>自然数越变越大，为什么能归零？</summary>
         <p>遗传表示中的进制可以一直变大。若用 ω 代替所有进制，换底本身就不再改变表达式，而每次减一都会严格降低这个序数。没有无限严格递减的序数列，所以最后只能到达零。</p>
         <p>本章在第一步之后只剩三位。先看二阶系数，再看一阶系数，最后看有限项。比如 ω² + ω·23 + 23 比 ω²·2 小，无论尾数有多大，都补不回失去的那个 ω²。</p>
       </details>
       <details>
         <summary>算力、洞察和折叠速度怎样计算？</summary>
-        <p>第一阶段每次点击赚算力，升级能提高点击和自动收入。完成 21 圈后，时钟和加速模块提高运转速度，并行和阵列放大每轮产出。研究额外收益后再乘以 1 + min(log₁₀(b + 1), 9) / 4。</p>
+        <p>第一阶段每次点击赚算力，升级能提高点击和自动收入。完成第 21 步后，时钟和加速模块提高运转速度，并行和阵列放大每轮产出。研究额外收益后再乘以 1 + min(log₁₀(b + 1), 9) / 4。</p>
         <p>借出首个二阶项后，每清完一个 ω 及其尾数，按结束进制 b 获得 1 + ⌊log₂((b + 1) / 24)⌋ 点洞察。引擎会把一整批奖励求和。</p>
         <p>若折叠宽度为 K，频率为 f，每秒可消去 fK 个 ω。预计时间按当前速度计算，后续升级会缩短时间。宽度取整后再计入多核。洞察增幅每级将频率乘以 1 + log₁₀(累计洞察 + 1) / 20。</p>
         <p>引擎启动后，进制每次翻倍都提高算力。额外倍率为 <Formula text="(1 + x / 35)^{0.56}"/>，其中 x 是 log₁₀(b + 1) 自引擎启动后的增量。反应堆每级再乘 1.7。</p>
@@ -178,7 +178,7 @@ function preview(delta: number) {
       <BrainCircuit :size="30"/>
       <div class="trial-base">进制 b = <Formula :text="row.b"/></div>
       <Formula :text="row.n" class="trial-n"/>
-      <div class="trial-ordinal">剩余序数 <Formula :text="row.alpha"/></div>
+      <div class="trial-ordinal">当前序数 <Formula :text="row.alpha"/></div>
     </div>
     <p class="body-text"><Formula :text="row.note" prose/></p>
     <div class="actions">

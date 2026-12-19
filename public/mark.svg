@@ -1,3 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<defs><linearGradient id="a" x1="0" x2="1" y1="1" y2="0"><stop stop-color="#34b3dc"/><stop offset="1" stop-color="#78fac0"/></linearGradient></defs>
-<g fill="none" stroke="url(#a)" stroke-linecap="round"><path d="M54.4 22a24 24 0 1 0 0 20" stroke-width="8"/><path d="M41 24a12 12 0 1 0 0 16" stroke-width="6"/></g><path d="M32 32h24" stroke="#78fac0" stroke-width="6" stroke-linecap="round"/></svg>
+<g stroke="#f3d9a7" stroke-width="1.8" fill="none">
+<circle cx="32" cy="32" r="23"/>
+<ellipse cx="32" cy="32" rx="31" ry="11" transform="rotate(-32 32 32)"/>
+<path d="M32 2Q33 30 48 32Q33 34 32 62Q31 34 16 32Q31 30 32 2Z" fill="#f3d9a7" stroke-width=".7"/>
+<circle cx="51" cy="19" r="3" fill="#f3d9a7"/>
+</g></svg>

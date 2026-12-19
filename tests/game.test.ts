@@ -1,9 +1,9 @@
 import test from 'node:test'
 import { strict as assert } from 'node:assert'
 import { simulate } from '../scripts/simulate.ts'
-import { act, acknowledge, advance, buy, discovery, startBoost, initial, secondsToLastOmega, studyNeeded, TICK_MS } from '../src/core/game.ts'
+import { act, advance, buy, running, startBoost, initial, secondsToLastOmega, TICK_MS } from '../src/core/game.ts'
 import { balance, emptyLevels, totalInsight } from '../src/core/economy.ts'
-import { ENGINE, SECOND, stage } from '../src/core/math.ts'
+import { ENGINE, SECOND, stage, ordinal } from '../src/core/math.ts'
 
 test('opening is player-paced, first purchase does not consume ring progress', () => {
   const g = initial()
@@ -22,38 +22,65 @@ test('opening is player-paced, first purchase does not consume ring progress', (
   assert.equal(buy(g,'analysis'),false)
 })
 
-test('offline and boosted play both wait for each new tutorial', () => {
+test('online, offline and reserved time all pass discoveries and unlock the same ordinal', () => {
+  const g = initial()
+  for (let i=0; i<8; i++) act(g)
+  buy(g,'charger')
+  const offline = structuredClone(g)
+  const banked = structuredClone(g)
+  advance(g, 94)
+  assert.equal(g.b,11)
+  assert.ok(running(g))
+  advance(g, 2633 - 94)
+  assert.equal(g.b,23)
+  assert.equal(g.levels.analysis,1)
+  assert.equal(ordinal(g),'ω²·2')
+  advance(g, 1)
+  assert.equal(ordinal(g),'ω² + ω·23 + 23')
+  advance(g, 71)
+  assert.equal(g.b,95)
+  assert.equal(balance(g),3n)
+  assert.ok(running(g))
+  advance(g, 10)
+  advance(offline, 2715, true)
+  banked.reserve = 2715 * 0.99
+  banked.speed = 100
+  advance(banked, 27.15)
+  for (const s of [g, offline, banked]) {
+    assert.equal(s.b,105)
+    assert.equal(s.reserve,0)
+    assert.equal(s.levels.analysis,1)
+    assert.ok(startBoost(s))
+    assert.ok(!startBoost(s))
+    advance(s,8)
+    assert.equal(s.b,129)
+    assert.ok(Math.abs(s.boost-82)<1e-6)
+  }
+})
+
+test('an unattended run passes all tutorials, both ω² borrows and automatic finish', () => {
   const g = initial()
   for(let i=0; i<8; i++) act(g)
   buy(g,'charger')
-  advance(g, 86400 * 7, true)
-  assert.equal(g.b,11)
-  assert.equal(g.reserve,86400*7-93)
-  const reserve=g.reserve
-  g.speed=100
-  advance(g, 9)
-  assert.ok(!act(g))
-  assert.equal(g.reserve,reserve)
-  assert.equal(discovery(g),1)
-  acknowledge(g)
-  advance(g, 100)
-  assert.equal(g.b,23)
-  assert.equal(studyNeeded(g),'analysis')
-  act(g)
-  act(g)
-  advance(g, 1)
-  assert.equal(g.b,95)
-  assert.equal(discovery(g),2)
-  assert.equal(balance(g),3n)
-  assert.equal(g.simulated,2641 - 8 + 71)
-  assert.ok(!startBoost(g))
-  acknowledge(g)
-  assert.ok(startBoost(g))
-  assert.ok(!startBoost(g))
-  g.speed=1
-  advance(g, 8)
-  assert.equal(g.b,119)
-  assert.ok(Math.abs(g.boost-82)<1e-6)
+  advance(g, 900000000, true)
+  assert.equal(stage(g),'zero')
+  assert.equal(g.manual,8)
+  assert.equal(g.levels.autoFold,1)
+  assert.equal(g.reserve,0)
+  assert.equal(g.logs.filter(x=>x.reason==='解锁序数视角').length,1)
+})
+
+test('pausing remains explicit and an early induction cannot stall a borrow', () => {
+  const s = { ...initial(), b: 48*2**20-1, cp: 500, lifetime: 500 }
+  s.levels.analysis=1
+  assert.ok(buy(s,'induction'))
+  s.auto.run=false
+  advance(s,40,true)
+  assert.equal(s.reserve,40)
+  s.auto.run=true
+  assert.ok(running(s))
+  advance(s,8)
+  assert.equal(s.b,ENGINE)
 })
 
 test('insight for exponent folds uses an exact integer sum', () => {
@@ -70,7 +97,7 @@ test('insight for exponent folds uses an exact integer sum', () => {
 
 test('uninterrupted offline calculation matches 100 ms ticks, including automatic upgrades', () => {
   for (const b of [12287, ENGINE]) {
-    const g = { ...initial(), b, learned: 3, cp: 3800, lifetime: 8000, carry: 0.47 }
+    const g = { ...initial(), b, cp: 3800, lifetime: 8000, carry: 0.47 }
     Object.assign(g.levels, { clock: 1, cache: 1, parallel: 1, analysis: 1, autoBuy: 1, efficient: 1, feedback: 1 })
     if (b === ENGINE) {
       Object.assign(g.levels, { induction: 1, fold: 1, autoFold: 1, autoResearch: 1, width: 4, frequency: 2 })
@@ -92,6 +119,7 @@ test('uninterrupted offline calculation matches 100 ms ticks, including automati
 test('fold estimate includes a partial cycle, a partial final batch and finite boost time', () => {
   const g = { ...initial(), b: ENGINE, folded: SECOND - 40, carry: 0.25 }
   Object.assign(g.levels, { autoFold: 1, width: 2 })
+  g.auto.finish = false
   assert.equal(secondsToLastOmega(g), 9.75)
   g.speed = 10
   g.reserve = 5
@@ -123,9 +151,11 @@ test('manual purchase order cannot strand the final fold', () => {
   const g = { ...initial(), b: SECOND, levels: { ...emptyLevels(), analysis: 1 } }
   for (const k of ['batch', 'autoBuy', 'efficient', 'feedback'] as const) assert.ok(buy(g, k))
   assert.equal(balance(g), 285n)
-  for (let i = 0; i < 3; i++) assert.ok(act(g))
+  g.auto.finish = false
+  advance(g,0.5)
+  assert.ok(g.levels.autoFold)
   assert.equal(balance(g), 90n)
-  act(g)
+  advance(g,0.5)
   assert.equal(stage(g), 'tail')
   act(g)
   assert.equal(stage(g), 'engine')
@@ -148,7 +178,6 @@ test('simulated natural runs reach zero within the design target', () => {
       const r = simulate(gap, assist)
       assert.equal(r.stage, 'zero')
       assert.ok(r.opening >= 150, JSON.stringify(r))
-      // Checking only once a minute adds idle time at the five new stops.
       assert.ok(r.minutes >= 25 && r.minutes <= (gap === 60 ? 45 : 40), JSON.stringify(r))
     }
   }

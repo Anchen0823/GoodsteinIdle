@@ -1,9 +1,9 @@
-import { acknowledge, advance, act, buy, initial, running, startBoost, studyNeeded, type Game } from '../src/core/game.ts'
+import { advance, act, buy, initial, running, startBoost, type Game } from '../src/core/game.ts'
 import { stage, resolved, SECOND, SUMMIT } from '../src/core/math.ts'
 import { balance, capacity, frequency, keys, production, velocity, type Key } from '../src/core/economy.ts'
 
 /** A player who checks the shop every few seconds, buys affordable equipment,
- * and confirms the discoveries. Does not speed up time or inject resources. */
+ * and lets the clock handle milestones. Does not speed up time or inject resources. */
 export function simulate(interval = 5, assist = 0, trace = false) {
   const s = initial()
   const details: Record<string, number | string>[] = []
@@ -36,10 +36,7 @@ export function simulate(interval = 5, assist = 0, trace = false) {
   while (s.end !== 'zero' && s.elapsed < 14400) {
     report(s)
     if (s.elapsed >= nextShop) {
-      acknowledge(s)
       for (const k of order) buy(s, k)
-      if (s.b >= SUMMIT && !running(s) && s.end === 'open' && !studyNeeded(s)) act(s)
-      else if (s.end === 'finite') act(s)
       if (assist) startBoost(s)
       nextShop += interval
     }
