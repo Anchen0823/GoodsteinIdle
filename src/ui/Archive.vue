@@ -75,7 +75,7 @@ function preview(delta: number) {
           <p class="body-text">{{ current.why }}</p>
           <details>
             <summary>推导过程</summary>
-            <p>{{ current.proof }}</p>
+            <p><Formula :text="current.proof" prose/></p>
           </details>
           <a v-if="current.lemma" class="proof" href="./proofs/Folds.lean" download><Download :size="15"/> Lean 4 · {{ current.lemma }}</a>
         </template>
@@ -157,7 +157,7 @@ function preview(delta: number) {
         <p>开始时每次普通演算获得 1 CP。到进制 23 后算力独立积累。时钟和缓存提高普通速度，并行和阵列放大每轮产出。研究计算反馈后再乘以 1 + min(log₁₀(b + 1), 9) / 4。</p>
         <p>借出首个二阶项后，每清完一个 ω 及其尾数，按结束进制 b 获得 1 + ⌊log₂((b + 1) / 24)⌋ 点洞察。引擎会把一整批奖励求和。</p>
         <p>若折叠宽度为 K，频率为 f，每秒可消去 fK 个 ω。预计时间按当前速度计算，后续升级会缩短时间。宽度取整后再计入多核。洞察回响每级将频率乘以 1 + log₁₀(累计洞察 + 1) / 20。</p>
-        <p>引擎启动后，进制每次翻倍都提高算力。额外倍率为 (1 + x / 25)⁰·⁵⁶，其中 x 是 log₁₀(b + 1) 自引擎启动后的增量。反应堆每级再乘 1.7。</p>
+        <p>引擎启动后，进制每次翻倍都提高算力。额外倍率为 <Formula text="(1 + x / 25)^{0.56}"/>，其中 x 是 log₁₀(b + 1) 自引擎启动后的增量。反应堆每级再乘 1.7。</p>
       </details>
       <details>
         <summary>哪些数值是精确的？</summary>
@@ -180,7 +180,7 @@ function preview(delta: number) {
       <Formula :text="row.n" class="trial-n"/>
       <div class="trial-ordinal">剩余序数 <Formula :text="row.alpha"/></div>
     </div>
-    <p class="body-text">{{ row.note }}</p>
+    <p class="body-text"><Formula :text="row.note" prose/></p>
     <div class="actions">
       <button v-if="g.preview" class="secondary" @click="preview(-1)"><ArrowLeft :size="16"/>上一步</button>
       <button class="confirm" @click="preview(g.preview === trial.length-1 ? -g.preview : 1)">

@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
 import {
-  digits, earned, ENGINE, exact, fold1, fold2, natural, ordinal, origin, readout, resolved, SECOND, SUMMIT,
+  digits, earned, ENGINE, exact, fold1, fold2, foldStats, natural, ordinal, origin, readout, resolved, SECOND, SUMMIT,
 } from '../src/core/math.ts'
 
 // Independent hereditary-base interpreter, including recursive exponents.
@@ -19,6 +19,22 @@ test('first transitions use hereditary exponents', () => {
   assert.equal(ordinal({ ...origin(), b: SUMMIT }), 'ω²·2')
   assert.equal(bump(5n, 2n) - 1n, 27n)
   assert.equal(bump(27n, 3n) - 1n, 255n)
+})
+
+test('live fold statistics measure changes of base without expanding giant powers', () => {
+  assert.deepEqual(foldStats(8, 8), { count: 0, digits: 0, steps: '0', years: '0' })
+  const first = foldStats(0, 1)
+  assert.equal(first.steps, '≈ 8.053 × 10^8')
+  assert.equal(first.years, '≈ 2.552 × 10^1')
+  for (const [i, j] of [[1, 4], [50, 73], [80, 300]]) {
+    const start = fold1(BigInt(ENGINE), i)
+    const finish = fold1(BigInt(ENGINE), j)
+    const stats = foldStats(i, j)
+    const [m, e] = Number(finish - start).toExponential(3).split('e+')
+    assert.equal(stats.steps, '≈ ' + m + ' × 10^' + e)
+    assert.equal(stats.digits, String(finish * BigInt(SECOND - j)).length - String(start * BigInt(SECOND - i)).length)
+  }
+  assert.equal(foldStats(0, SECOND - 1).digits, 121210695 - 18)
 })
 
 test('exact orbit agrees with BigInt on 20,000 consecutive steps', () => {

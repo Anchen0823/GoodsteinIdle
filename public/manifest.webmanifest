@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Goodstein Idle · 古德斯坦放置",
+  "short_name": "Goodstein Idle",
+  "description": "从 4 出发，沿着递减的序数抵达零。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#060e21",
+  "theme_color": "#060e21",
+  "icons": [
+    { "src": "./art/icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "./art/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any maskable" }
+  ]
+}

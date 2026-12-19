@@ -9,6 +9,7 @@ export type Switch = typeof SWITCHES[number]
 export const SPEEDS = [1, 2, 10, 100] as const
 export type Speed = typeof SPEEDS[number]
 export const DURATION = 14
+export const TICK_MS = 100
 export type Entry = Position & { at: number; reason: string }
 export interface Game extends Wallet {
   version: 1
@@ -196,6 +197,15 @@ export function running(s: Game) {
   }
 }
 
+/** Project to the last ω at current equipment levels. Only the time that
+ * fits into the bank may be spent faster than real time. */
+export function secondsToLastOmega(s: Game) {
+  const cycles = Math.ceil((SECOND - 1 - s.folded) / foldWidth(s))
+  if (!cycles) return 0
+  const time = (cycles - s.carry) / foldRate(s)
+  return Math.max(time / s.speed, time - s.reserve)
+}
+
 /** One batch stops at the next meaningful coefficient boundary. */
 function batch(s: Game, cycles: number) {
   if (s.b < SUMMIT) {
@@ -225,21 +235,30 @@ function rate(s: Game) {
  * the unused part becomes a reserve instead of a discarded time cap.
  */
 function simulate(s: Game, seconds: number, toBank: boolean) {
+  // Count upward in milliseconds. Subtracting a small fraction of a second
+  // repeatedly from a multi-year balance would lose time to cancellation.
+  const start = s.simulated
+  let consumed = 0
   let left = seconds
+  function spend(dt: number) {
+    consumed += dt * 1000
+    left = seconds - consumed / 1000
+    s.simulated = start + consumed / 1000
+  }
   let ticks = 0
+  let tickLeft = 0
   while (left > 1e-8 && s.end !== 'zero') {
     if (s.end === 'fading') {
       const t = Math.min(left, DURATION - s.flare)
       s.flare += t
-      s.simulated += t
-      left -= t
+      spend(t)
       if (s.flare >= DURATION - 1e-8) collapse(s)
       continue
     }
     if (!running(s)) {
       if (toBank) break
       if (s.b >= SUMMIT) gain(s, production(s) * left)
-      s.simulated += left
+      spend(left)
       autoPurchase(s)
       left = 0
       break
@@ -249,21 +268,23 @@ function simulate(s: Game, seconds: number, toBank: boolean) {
       s.manual--
       continue
     }
-    // The economic feedback is sampled at most every 0.25 s in a regular run.
-    // For a neglected engine (e.g. 1 ω/s) grow the chunk, never crossing a
-    // coefficient boundary or iterating hundreds of millions of times.
+    // Match the live 100 ms clock, even across a borrow part way through a
+    // tick. An unattended run lasting over an hour uses larger batches but
+    // still stops at each change of coefficient and never drops wall time.
     autoPurchase(s)
     const hz = rate(s)
-    const maxT = ticks < 16000 ? 0.25 : Math.max(1, Math.floor(left / 64))
-    let t = Math.min(left, maxT)
+    if (tickLeft < 1e-8) {
+      tickLeft = ticks++ < 40000 ? TICK_MS / 1000 : Math.max(1, Math.floor(left / 64))
+    }
+    let t = Math.min(left, tickLeft)
     let toBoundary = 1
     if (s.b < SUMMIT) toBoundary = SUMMIT - s.b
     else if (s.b === ENGINE) toBoundary = Math.ceil((SECOND - 1 - s.folded) / foldWidth(s))
     else if (digits(s.b).d) toBoundary = Math.max(1, Math.ceil(digits(s.b).d / (s.auto.compress ? capacity(s) : 1)))
     t = Math.min(t, (toBoundary - s.carry) / hz)
     if (s.b >= SUMMIT) gain(s, production(s) * t)
-    s.simulated += t
-    left -= t
+    spend(t)
+    tickLeft -= t
     s.carry += t * hz
     const cycles = Math.floor(s.carry + 1e-8)
     const before = resolved(s.b)
@@ -272,10 +293,9 @@ function simulate(s: Game, seconds: number, toBank: boolean) {
       batch(s, cycles)
     }
     autoPurchase(s)
-    ticks++
     if (toBank && before !== resolved(s.b) && [1, 12, 20].includes(resolved(s.b))) break
   }
-  return Math.max(0, left)
+  return left > 1e-8 ? left : 0
 }
 
 export function advance(s: Game, dt: number, offline = false) {

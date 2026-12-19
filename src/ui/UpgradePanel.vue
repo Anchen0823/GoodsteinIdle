@@ -24,6 +24,7 @@ const visible = computed(() => {
   const choices = keys.filter(k => item(k).shop === shop.value && (props.g.levels.analysis || !item(k).needs))
   const priority = (k: Key) => {
     if (props.g.levels[k] >= item(k).max || (['compress','relay'].includes(k) && props.g.levels.induction)) return 2
+    if (k === 'autoResearch' && affordable(props.g, k)) return -1
     if (lock(props.g, k)) return 1
     return 0
   }

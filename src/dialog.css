@@ -57,6 +57,14 @@ body.overlay-open { overflow: hidden; }
 .exact dl { grid-template-columns: auto 1fr; }
 .exact dt, .log-grid small, .log-row small { color: var(--muted); font-size: 13px; }
 .exact dd { margin: 0; font-size: 18px; text-align: right; }
+.sample { background: linear-gradient(115deg,#705c382b,#192e4e82); border-color: #eac48854; }
+.sample dl { align-items: baseline; margin-top: 10px; }
+.sample dd { color: #ffe5b3; font-size: 15px; }
+.sample .formula { font-size: 17px; }
+@media(max-width:420px) {
+  .sample dl { grid-template-columns: 1fr; gap: 3px; }
+  .sample dd + dt { margin-top: 6px; }
+}
 .log-grid { grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); gap: 16px; margin: 22px 0; }
 .log-row small, .log-grid small { display: block; margin-bottom: 5px; }
 .log-row { border-bottom: 1px solid var(--line); padding: 13px 0; display: flex; gap: 14px; justify-content: space-between; font-size: 14px; align-items: center; }

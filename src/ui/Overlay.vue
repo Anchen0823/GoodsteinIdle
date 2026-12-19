@@ -14,7 +14,7 @@ import Archive from './Archive.vue'
 
 const props = defineProps<{ id: Panel; session: ReturnType<typeof useSession> }>()
 const emit = defineEmits<{ open: [id: Panel | null] }>()
-const { g, local, message, notify, save, confirmReset, takeOver, exportSave, requestImport, restoreBackup, away } = props.session
+const { g, local, message, notify, save, confirmReset, takeOver, exportSave, requestImport, restoreBackup, away, recent } = props.session
 const box = ref<HTMLDialogElement>()
 const scroll = ref<HTMLElement>()
 const file = ref<HTMLInputElement>()
@@ -166,6 +166,15 @@ const lockedText: Record<Switch, string> = {
               <dt>等效步数</dt><dd><Formula :text="record.steps"/></dd>
             </dl>
             <p v-if="natural.approx">星盘上的 ≈ 表示近似值。当前自然数约有 {{ group(natural.size) }} 位，精确式保留在上方。</p>
+          </div>
+          <div v-if="recent" class="slab exact sample">
+            <h3>指数引擎 · 上一秒</h3>
+            <dl>
+              <dt>消去一阶项</dt><dd><Formula :text="group(recent.count) + ' ω'"/></dd>
+              <dt>新增十进制位数</dt><dd>+{{ group(recent.digits) }}</dd>
+              <dt>等效普通演算</dt><dd><Formula :text="recent.steps"/> 步</dd>
+              <dt>若每秒只走一步</dt><dd><Formula :text="recent.years"/> 年</dd>
+            </dl>
           </div>
           <div class="log-grid">
             <div><small>现实耗时</small>{{ clock(g.elapsed) }}</div>

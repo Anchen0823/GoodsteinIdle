@@ -32,7 +32,7 @@ export const catalog = {
   width: { name: '折叠宽度', shop: '引擎', description: '每轮折叠的 ω 数量 ×2', price: 3200, ratio: 2.4, max: 26 },
   frequency: { name: '执行频率', shop: '引擎', description: '每秒折叠轮数 ×1.5', price: 6500, ratio: 3.1, max: 15 },
   resonance: { name: '指数共振', shop: '引擎', description: '每级宽度的倍率提高 0.08', price: 83000, ratio: 11, max: 6 },
-  echo: { name: '洞察回响', shop: '引擎', description: '每级按累计洞察提高折叠频率', price: 2000000, ratio: 500, max: 5 },
+  echo: { name: '洞察回响', shop: '引擎', description: '每级按累计洞察提高折叠频率', price: 2000000, ratio: 500, max: 4 },
   cores: { name: '多核运算', shop: '引擎', description: '每次触发额外进行一轮折叠', price: 375000, ratio: 100, max: 4 },
   generator: { name: '指数反应堆', shop: '引擎', description: '引擎运行时算力产出 ×1.7', price: 510000, ratio: 30, max: 5 },
   autoResearch: { name: '自动研究', shop: '引擎', description: '自动购买价格最低的引擎升级', price: 290000, max: 1 },

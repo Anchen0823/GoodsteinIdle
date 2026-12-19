@@ -12,8 +12,9 @@ const props = defineProps<{
   final: boolean
 }>()
 
+const scientific = computed(() => props.value.text.split(' × '))
 const typeSize = computed(() => {
-  if (props.value.approx) return props.value.size < 1000 ? 0.165 : 0.123
+  if (props.value.approx) return props.value.size < 1000 ? 0.185 : 0.119
   return [0.4, 0.42, 0.35, 0.315, 0.252, 0.209, 0.188, 0.151, 0.139, 0.117][props.value.size] ?? 0.124
 })
 const ticks = Array.from({ length: 144 }, (_, i) => {
@@ -131,7 +132,11 @@ const short = ticks.filter((_, i) => i % 3 !== 0).join(' ')
     </svg>
     <div class="orbital-data">
       <p class="orbit-label song">{{ focus }}</p>
-      <div class="magnitude" :style="{ fontSize: typeSize * 100 + 'cqw' }">
+      <div v-if="scientific.length === 2" class="magnitude scientific" :aria-label="'约 ' + value.text.replace('^', ' 的 ') + ' 次方'">
+        <div class="mantissa"><span class="approx">≈</span><Formula :text="scientific[0]"/></div>
+        <Formula class="exponent" :text="'× ' + scientific[1]"/>
+      </div>
+      <div v-else class="magnitude" :style="{ fontSize: typeSize * 100 + 'cqw' }">
         <span v-if="value.approx" class="approx">≈</span><Formula :text="value.text" />
       </div>
       <p class="goal song"><span></span>{{ final ? '已抵达零' : '目标 · 归零' }}<span></span></p>
@@ -175,6 +180,10 @@ const short = ticks.filter((_, i) => i % 3 !== 0).join(' ')
   letter-spacing: -.025em;
 }
 .magnitude :deep(sup) { font-size: .57em; margin-left: .04em; }
+.scientific { font-size: 19.5cqw; text-align: center; display: flex; align-items: center; flex-direction: column; line-height: .98; }
+.scientific .mantissa { padding-right: .25em; }
+.scientific .exponent { color: #efd8aa; font-size: 10.75cqw; display: block; }
+.scientific .exponent :deep(sup) { font-size: .645em; }
 .approx { font-size: .61em; display: inline-block; margin-right: .2em; opacity: .83; }
 .phase-mark { transition: transform 1.1s cubic-bezier(.2,.6,.1,1); }
 .orbit { offset-path: ellipse(289px 87px at 0 0); animation: revolution 54s linear infinite; animation-delay: -20s; }

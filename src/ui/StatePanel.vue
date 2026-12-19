@@ -4,7 +4,7 @@ import { ChartNoAxesCombined, ChevronsUp, CircleHelp, Cpu, Gauge, Gem, Lightbulb
 import { balance, capacity, frequency, production, velocity, foldRate, foldWidth } from '../core/economy.ts'
 import { digits, ENGINE, group, ordinal, resolved, SECOND, stage } from '../core/math.ts'
 import { short, timeText } from '../core/format.ts'
-import type { Game } from '../core/game.ts'
+import { secondsToLastOmega, type Game } from '../core/game.ts'
 import { nextTask, type Panel } from './content.ts'
 import Formula from './Formula.vue'
 
@@ -25,6 +25,18 @@ const bars = computed(() => {
 })
 const remaining = computed(() => Math.max(0, SECOND - props.g.folded))
 const cpRate = computed(() => props.g.b < 23 && !props.g.auto.run ? 0 : production(props.g))
+const eta = computed(() => secondsToLastOmega(props.g))
+const scale = [
+  { name: '年', seconds: 31557600 },
+  { name: '天', seconds: 86400 },
+  { name: '时', seconds: 3600 },
+  { name: '分', seconds: 60 },
+  { name: '秒', seconds: 1 },
+]
+const etaIndex = computed(() => {
+  const i = scale.findIndex(x => eta.value >= x.seconds)
+  return i === -1 ? scale.length - 1 : i
+})
 </script>
 <template>
   <section class="panel state-panel">
@@ -47,7 +59,10 @@ const cpRate = computed(() => props.g.b < 23 && !props.g.auto.run ? 0 : producti
       </div>
       <template v-if="engine">
         <div class="track"><span :style="{width:(100 * remaining / SECOND) + '%'}"></span></div>
-        <div class="eta"><small>按当前速度还需</small><strong>{{ g.auto.run && g.auto.fold ? timeText(remaining / velocity(g)) : '已暂停' }}</strong></div>
+        <div class="eta"><small>按当前速度还需</small><strong>{{ g.auto.run && g.auto.fold ? timeText(eta) : '已暂停' }}</strong></div>
+        <div class="eta-scale" aria-hidden="true">
+          <span v-for="(point,i) in scale" :key="point.name" :class="{past:i < etaIndex, here:i === etaIndex}">{{ point.name }}</span>
+        </div>
       </template>
     </div>
     <div class="computing">
@@ -61,8 +76,9 @@ const cpRate = computed(() => props.g.b < 23 && !props.g.auto.run ? 0 : producti
     </div>
     <div class="task">
       <h3><Lightbulb :size="17"/>{{ task[0] }}</h3>
-      <p>{{ task[1] }}</p>
+      <p><Formula :text="task[1]" prose/></p>
       <button v-if="stage(g) === 'walk'" class="link" @click="$emit('open', 'log')">查看前几步 →</button>
+      <button v-if="engine" class="link" @click="$emit('open', 'log')">查看每秒等效步数 →</button>
     </div>
   </section>
 </template>
@@ -95,6 +111,15 @@ const cpRate = computed(() => props.g.b < 23 && !props.g.auto.run ? 0 : producti
 .eta { margin-top: 14px; }
 .eta small { color: var(--muted); font-size: 13px; }
 .eta strong { display: block; font-size: 25px; color: var(--gold); margin-top: 4px; }
+.eta-scale { display: flex; justify-content: space-between; padding: 5px 0 0; color: #8799b8; }
+.eta-scale span { display: grid; justify-items: center; position: relative; width: 20%; font-size: 12px; }
+.eta-scale span::before { content:''; width: 6px; height: 6px; border: 1px solid currentColor; background: #101f39; transform: rotate(45deg); margin: 6px 0; z-index: 1; }
+.eta-scale span:not(:last-child)::after { content:''; position: absolute; top: 9.5px; height: 1px; background: #839cc166; width: 100%; left: 50%; }
+.eta-scale span.past::before, .eta-scale span.here::before { background: var(--gold); border-color: var(--gold); }
+.eta-scale span.past::after { background: var(--amber); }
+.eta-scale .past { color: #c5ae82; }
+.eta-scale .here { color: #ffe9bb; }
+.eta-scale .here::before { box-shadow: 0 0 10px #f9d896c2, 0 0 0 3px #f1d39828; }
 .computing { display: grid; gap: 10px; }
 .computing span { color: var(--muted); font-size: 13px; }
 .task { background: linear-gradient(135deg, #d1a45a0c, transparent); }

@@ -9,3 +9,11 @@ import './archive.css'
 import App from './App.vue'
 
 createApp(App).mount('#app')
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+      // Storage can be disabled. The online game still works in this case.
+    })
+  })
+}

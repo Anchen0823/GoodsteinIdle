@@ -1,8 +1,8 @@
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { act, advance, buy, initial, type Game } from '../core/game.ts'
+import { computed, onMounted, onUnmounted, reactive, ref, toRaw, watch } from 'vue'
+import { act, advance, buy, initial, TICK_MS, type Game } from '../core/game.ts'
 import { BACKUP, decode, encode, STORAGE } from '../core/save.ts'
 import { item, type Key } from '../core/economy.ts'
-import { resolved, stage } from '../core/math.ts'
+import { foldStats, resolved, stage } from '../core/math.ts'
 import { play } from './sound.ts'
 import type { Panel } from './content.ts'
 
@@ -16,6 +16,18 @@ export function useSession() {
   const secondary = ref(false)
   const away = ref({ seconds: 0, banked: 0, progress: 0 })
   const pulse = ref(0)
+  const recent = ref<ReturnType<typeof foldStats> | null>(null)
+  let sample: { time: number; folded: number } | null = null
+  function resetSample() {
+    sample = recent.value = null
+  }
+  function sampleEngine() {
+    if (state.value !== 'engine') return
+    const dt = sample ? g.elapsed - sample.time : 0
+    if (sample && dt < 1 - 1e-8) return
+    recent.value = sample && dt < 1.05 ? foldStats(sample.folded, g.folded) : null
+    sample = { time: g.elapsed, folded: g.folded }
+  }
   let last = Date.now()
   let saved = 0
   let noteTimeout = 0
@@ -53,7 +65,13 @@ export function useSession() {
     if (g.b === 2 || g.end === 'zero' || seconds <= 0) return
     const bank = g.reserve
     const before = g.simulated
-    advance(g, seconds, seconds > 2)
+    if (seconds > 2) {
+      // Long idle runs do not need to notify Vue for every simulated tick.
+      const raw = toRaw(g)
+      const next = { ...raw, levels: { ...raw.levels }, auto: { ...raw.auto }, logs: raw.logs.slice() }
+      advance(next, seconds, true)
+      Object.assign(g, next)
+    } else advance(g, seconds)
     if (seconds >= 15) {
       away.value = { seconds, banked: g.reserve - bank, progress: g.simulated - before }
       panel.value = 'offline'
@@ -61,7 +79,9 @@ export function useSession() {
   }
 
   function restore() {
+    resetSample()
     last = Date.now()
+    untrusted = false
     let data = ''
     try {
       data = localStorage.getItem(STORAGE) || ''
@@ -91,13 +111,16 @@ export function useSession() {
   function tick() {
     if (secondary.value || document.hidden) return
     const now = Date.now()
-    const sec = (now - last) / 1000
-    last = now
-    if (sec > 10) resume(sec)
-    else advance(g, sec)
+    if (now < last) last = now
+    const millis = Math.floor((now - last) / TICK_MS) * TICK_MS
+    last += millis
+    if (millis > 10000) resume(millis / 1000)
+    else advance(g, millis / 1000)
+    sampleEngine()
     if (now - saved >= 5000 && g.b > 2 && g.end !== 'zero') save()
   }
   function visibility() {
+    resetSample()
     if (secondary.value) return
     const now = Date.now()
     if (document.hidden) {
@@ -130,7 +153,9 @@ export function useSession() {
       panel.value = 'next'
       return
     }
+    const before = state.value
     tick()
+    if (state.value !== before) return
     if (g.b === 2) last = Date.now()
     if (act(g)) {
       pulse.value++
@@ -167,6 +192,7 @@ export function useSession() {
   function confirmReset(reset: boolean) {
     if ((!reset && !pending) || secondary.value) return
     const next = reset ? { ...initial(), sound: g.sound, motion: g.motion } : pending!
+    resetSample()
     save()
     Object.assign(g, next)
     pending = null
@@ -181,6 +207,7 @@ export function useSession() {
   }
 
   watch(state, (now, was) => {
+    resetSample()
     if (secondary.value) return
     if (['summit','second','tail','engine','one','zero'].includes(now)) {
       pulse.value++
@@ -203,7 +230,7 @@ export function useSession() {
     }
   })
   onMounted(() => {
-    timer = window.setInterval(tick, 100)
+    timer = window.setInterval(tick, TICK_MS)
     document.addEventListener('visibilitychange', visibility)
     window.addEventListener('pagehide', onPageHide)
     window.addEventListener('storage', onStorage)
@@ -215,5 +242,5 @@ export function useSession() {
     window.removeEventListener('pagehide', onPageHide)
     window.removeEventListener('storage', onStorage)
   })
-  return { g, panel, state, message, local, away, pulse, notify, save, click, purchase, takeOver, exportSave, requestImport, confirmReset, restoreBackup }
+  return { g, panel, state, message, local, away, recent, pulse, notify, save, click, purchase, takeOver, exportSave, requestImport, confirmReset, restoreBackup }
 }

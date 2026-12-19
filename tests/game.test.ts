@@ -1,7 +1,7 @@
 import test from 'node:test'
 import { strict as assert } from 'node:assert'
 import { simulate } from '../scripts/simulate.ts'
-import { act, advance, buy, initial, studyNeeded } from '../src/core/game.ts'
+import { act, advance, buy, initial, secondsToLastOmega, studyNeeded, TICK_MS } from '../src/core/game.ts'
 import { balance, emptyLevels, totalInsight } from '../src/core/economy.ts'
 import { ENGINE, SECOND, stage } from '../src/core/math.ts'
 
@@ -56,6 +56,57 @@ test('insight for exponent folds uses an exact integer sum', () => {
   }
   g.folded = SECOND - 1
   assert.equal(totalInsight(g), 322n + BigInt(SECOND - 1) * BigInt(SECOND + 52) / 2n)
+})
+
+test('uninterrupted offline calculation matches 100 ms ticks, including automatic upgrades', () => {
+  for (const b of [12287, ENGINE]) {
+    const g = { ...initial(), b, cp: 3800, lifetime: 8000, carry: 0.47 }
+    Object.assign(g.levels, { clock: 1, cache: 1, parallel: 1, analysis: 1, autoBuy: 1, efficient: 1, feedback: 1 })
+    if (b === ENGINE) {
+      Object.assign(g.levels, { induction: 1, fold: 1, autoFold: 1, autoResearch: 1, width: 4, frequency: 2 })
+      g.folded = 2066
+    }
+    const unattended = structuredClone(g)
+    advance(unattended, 50, true)
+    for (let i = 0; i < 50000 / TICK_MS; i++) advance(g, TICK_MS / 1000)
+    assert.equal(unattended.reserve, 0)
+    assert.ok(unattended.purchases > 0)
+    assert.deepEqual(unattended.levels, g.levels)
+    assert.equal(unattended.b, g.b)
+    assert.equal(unattended.folded, g.folded)
+    assert.ok(Math.abs(unattended.carry - g.carry) < 1e-7)
+    assert.ok(Math.abs(unattended.cp - g.cp) < 1e-6)
+  }
+})
+
+test('fold estimate includes a partial cycle, a partial final batch and finite boost time', () => {
+  const g = { ...initial(), b: ENGINE, folded: SECOND - 40, carry: 0.25 }
+  Object.assign(g.levels, { autoFold: 1, width: 2 })
+  assert.equal(secondsToLastOmega(g), 9.75)
+  g.speed = 10
+  g.reserve = 5
+  assert.equal(secondsToLastOmega(g), 4.75)
+  g.reserve = 10
+  assert.equal(secondsToLastOmega(g), 0.975)
+  advance(g, 0.975)
+  assert.equal(stage(g), 'one')
+  assert.equal(secondsToLastOmega(g), 0)
+})
+
+test('automatic finish honors motion preferences and stops the clock at zero', () => {
+  for (const motion of [true, false]) {
+    const g = { ...initial(), b: ENGINE, folded: SECOND - 2, motion }
+    Object.assign(g.levels, { analysis: 1, induction: 1, fold: 1, autoFold: 1 })
+    g.auto.finish = true
+    advance(g, 3600, true)
+    assert.equal(stage(g), 'zero')
+    assert.equal(g.elapsed, motion ? 15 : 1)
+    assert.equal(g.manual, 0)
+    assert.equal(g.reserve, 0)
+    const done = structuredClone(g)
+    advance(g, 3600, true)
+    assert.deepEqual(g, done)
+  }
 })
 
 test('manual purchase order cannot strand the final fold', () => {

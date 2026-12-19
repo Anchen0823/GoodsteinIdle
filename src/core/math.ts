@@ -140,3 +140,18 @@ export function baseLog(p: Position) {
   return p.b < ENGINE ? Math.log10(p.b + 1) :
     Math.log10(3) + (p.end === 'zero' ? FINAL_EXPONENT : 28 + p.folded) * Math.log10(2)
 }
+
+/** Moving from fold i to j advances the base by
+ * 3 · 2^(28 + j) · (1 − 2^(i − j)). That is exactly the number of
+ * uncompressed steps, including the borrows. Only the readout is rounded. */
+export function foldStats(from: number, to: number) {
+  const count = to - from
+  if (count <= 0) return { count: 0, digits: 0, steps: '0', years: '0' }
+  const digitsAt = (i: number) => readout({ b: ENGINE, folded: i, end: 'open' }).size
+  const log = Math.log10(3) + (28 + to) * Math.log10(2) + Math.log10(1 - 2 ** -count)
+  return {
+    count, digits: digitsAt(to) - digitsAt(from),
+    steps: '≈ ' + scientific(log).text,
+    years: '≈ ' + scientific(log - Math.log10(31557600)).text,
+  }
+}

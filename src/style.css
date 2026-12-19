@@ -44,7 +44,7 @@ button .lucide, .lucide { flex: none; stroke-width: 1.65; }
 ::selection { background: #f3d09745; color: #fff; }
 .song { font-family: var(--serif); font-weight: 500; }
 .formula { font-family: var(--math); font-variant-numeric: lining-nums; letter-spacing: 0; }
-.formula sup { font-size: .71em; vertical-align: super; line-height: 0; }
+.formula sup, .with-exponent sup { font-size: .71em; vertical-align: super; line-height: 0; }
 .tableau {
   position: relative;
   display: flex;
@@ -73,6 +73,32 @@ button .lucide, .lucide { flex: none; stroke-width: 1.65; }
     url('/art/lake.webp');
 }
 .star-field { z-index: -1; }
+.dawn {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(180deg,#030a1b73,transparent 35%,transparent 74%,#050d1dcb),
+    radial-gradient(ellipse 28% 27% at 50% 70%,#081124b5,transparent),
+    url('/art/dawn.webp');
+  background-size: 100% 100%;
+  background-position: center bottom;
+  transition: opacity .55s ease-out;
+}
+.landscape { transition: filter 1s; }
+.summit .landscape { filter: brightness(.62) saturate(.7); }
+.summit .astrolabe { filter: drop-shadow(0 0 15px #efc16c42); }
+.completed .ending-script { animation: dawn-script 1.25s ease both; }
+.completed .control-row { text-shadow: 0 1px 4px #02071b,0 1px 11px #000; }
+.ending .astrolabe { transition: width .7s, height .7s; }
+.fading .primary { width: 158px; height: 44px; opacity: .92; }
+.fading .primary-inner { font-size: 14px; gap: 12px; }
+.fading .primary-inner svg { width: 17px; }
+.fading .primary-inner::after { background: #0c1a32; }
+.fading .primary .song { color: var(--gold); }
+.fading .primary svg { color: var(--gold); }
+@keyframes dawn-script { from { transform: translateY(10px); opacity: .1; } }
 .masthead {
   flex-shrink: 0;
   height: var(--header);
@@ -208,6 +234,7 @@ footer button { min-height: 40px; gap: 9px; letter-spacing: .05em; }
 .bank-link { color: #ffe2a7; }
 .toast {
   position: fixed;
+  pointer-events: none;
   top: calc(var(--header) + 12px);
   left: 50%; transform: translateX(-50%);
   gap: 12px;
@@ -224,7 +251,7 @@ footer button { min-height: 40px; gap: 9px; letter-spacing: .05em; }
   z-index: 4;
 }
 .toast > svg { color: var(--gold); }
-.toast button { display: grid; place-items: center; }
+.toast button { display: grid; place-items: center; pointer-events: auto; min-height: 22px; width: 22px; }
 .toast-enter-active, .toast-leave-active { transition: opacity .25s, transform .25s; }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translate(-50%,-10px); }
 .ending-script { text-align: center; margin: 8px 0 24px; text-shadow: 0 1px 8px #030b1c,0 2px 24px #000; }
@@ -233,5 +260,5 @@ footer button { min-height: 40px; gap: 9px; letter-spacing: .05em; }
 .ending-script .formula { font-size: 1.15em; }
 .ending-script .learned { color: var(--gold); display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 7px; }
 .ending { --diameter: clamp(260px,43svh,490px); }
-.fading .landscape { filter: brightness(.56); }
+.fading .landscape { filter: brightness(.5); }
 .still *, .still ::before, .still ::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
